@@ -57,7 +57,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00a-filo-depo-hazirlik](steps/faz-35/00a-filo-depo-hazirlik.md) | tamam | (9f6c42c) |
-| [00b-filo-depo-tasima](steps/faz-35/00b-filo-depo-tasima.md) | tamam | (bu commit) |
+| [00b-filo-depo-tasima](steps/faz-35/00b-filo-depo-tasima.md) | tamam | (de80fa6) |
 | [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | bekliyor |  |
 | [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | bekliyor |  |
 | [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | bekliyor |  |
@@ -77,7 +77,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-35/00b-filo-depo-tasima — tamam (bu commit)
+### faz-35/00b-filo-depo-tasima — tamam (de80fa6)
 - Ne var: bu depo (geçmişli sunucu, runtime git bağımlılığı @ açık commit, release_fleet.sh, sync_runtime.sh, tests/agent.rs, check.sh + CI gece açık main'e karşı, süreç belgeleri); açık depo arındı (sunucu, 32 betik, sonuçlar, süreç belgeleri, filo birim/Caddy dosyaları çıktı; README/FLEET.md cihaz tarafı, SECURITY/CHANGELOG/NOTICE/CLAUDE.md İngilizce ve sade)
 - Sonraki adımın kullanacağı: `bash scripts/release_fleet.sh --key K [--runtime-dist <açık dist>]`, `bash scripts/sync_runtime.sh <commit>`, doc_check `--refs-only`
 - Çalıştır: `bash scripts/check.sh` (bu depo) · `bash ../edgeslot/scripts/check.sh`
