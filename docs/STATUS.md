@@ -60,7 +60,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | [00b-filo-depo-tasima](steps/faz-35/00b-filo-depo-tasima.md) | tamam | (de80fa6) |
 | [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | tamam | (cb4e815) |
 | [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | tamam | (3376db2) |
-| [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | tamam | (bu commit) |
+| [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | tamam | (8191ac7) |
 | [04-faz35-kapisi](steps/faz-35/04-faz35-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -78,7 +78,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-35/03-surum-otomasyonu — tamam (bu commit)
+### faz-35/03-surum-otomasyonu — tamam (8191ac7)
 - Ne var: açıkta edgeslot:scripts/release_ci.sh + release.yml (4 mimari, `--repro` farkta artık hata, her slot yalnız .pub ile açılır, SHA256SUMS; yalnız yapıt, Release yok) ve workflow_check.py; burada release_fleet_ci.sh (açık sürüm sabit commit'ten, cargo'nun kendi kopyası: public_src.sh) + release.yml; release_fleet.sh `--repro`
 - Sonraki adımın kullanacağı: `bash scripts/release_fleet_ci.sh [--tag vX]`; check.sh release-dry aynı betik (x86) + install_fleet + `install.sh --fleet` uçtan uca; upgrade_check.py eski sunucuyu açık deponun geçmişinden kurar
 - Ölçüm (x86): açık 4 mimari ×2 derleme 253 s, 0 fark; filo 3 mimari 701 s, 0 fark, 5 slot doğrulandı; yükseltme biçim 0→2 (faz-30) ve 1→2 (faz-34) tamam
