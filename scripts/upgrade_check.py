@@ -149,7 +149,7 @@ def main():
         shutil.rmtree(w, ignore_errors=True)
     ok = (r.get("old_config") == 201 and r.get("old_rule") == 201 and r.get("old_marker") is False
           and bool(r.get("upgrade_line")) and len(r.get("backups", [])) == 1
-          and r.get("marker", {}).get("data_format") == 1 and all(r.get("same", {"x": False}).values())
+          and r.get("marker", {}).get("data_format") == 2 and all(r.get("same", {"x": False}).values())
           and r["counts"]["devices"] > 0 and r["history"][1][0] >= r["history"][0][0] > 0
           and r["history"][1][1] == r["history"][0][1]
           and r["log_prefix"] and r["verify"][0] == 0 and r.get("restore", [1])[0] == 0 and r["once"]

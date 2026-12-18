@@ -45,11 +45,13 @@ pub struct Written {
     /// The longest a metrics lock was held while encoding.
     pub hold: std::time::Duration,
 }
-/// The payload layout this server writes and reads.
-pub const FORMAT: u32 = 4;
+/// The payload layout this server writes and reads: 5 since faz-35/02
+/// (a journal record's device days are changes, devdays::put_changes;
+/// a snapshot's are as in 4).
+pub const FORMAT: u32 = 5;
 /// The oldest layout still read: format 1 has no groups (before faz-30/01),
 /// format 2 no daily counts (before faz-32/02), format 3 no device days
-/// (before faz-33/03).
+/// (before faz-33/03), format 4 whole device days in journal records.
 pub const FORMAT_MIN: u32 = 1;
 
 /// Wraps a payload with the header and checksum.
@@ -162,6 +164,19 @@ fn read_samples(d: &mut Dec, format: u32) -> Result<Vec<Sample>, String> {
     Ok(out)
 }
 
+/// A snapshot's name in the journal records that follow it: the first
+/// eight bytes of its checksum.
+fn base_of(digest: &[u8]) -> u64 {
+    u64::from_le_bytes(digest[..8].try_into().unwrap_or_default())
+}
+
+/// The first day a shadow taken at `now` keeps: the next journal record
+/// starts at `(now - OVERLAP) - OVERLAP` (its mark less the overlap); a day
+/// earlier, to spare a midnight.
+fn shadow_lo(now: u64) -> u32 {
+    ((now.saturating_sub(2 * OVERLAP) / crate::daily::DAY) as u32).saturating_sub(1)
+}
+
 /// Puts `newer`'s days over `into`'s, day by day (faz-33/03).
 fn merge(into: &mut crate::devdays::DevMap, newer: crate::devdays::DevMap) {
     for (id, n) in newer {
@@ -199,7 +214,7 @@ impl App {
         &self,
         path: &Path,
         spill_at: usize,
-    ) -> Result<(usize, std::time::Duration), String> {
+    ) -> Result<(usize, std::time::Duration, crate::devdays::Shadow), String> {
         use std::os::unix::fs::OpenOptionsExt;
         let tmp = path.with_extension("tmp");
         let r = (|| {
@@ -210,12 +225,12 @@ impl App {
                 .mode(0o600)
                 .open(&tmp)
                 .map_err(|e| e.to_string())?;
-            let (len, hold) = self.encode_snapshot(&mut f, spill_at)?;
+            let (len, hold, shadow) = self.encode_snapshot(&mut f, spill_at)?;
             if trial() != "nosync" {
                 f.sync_all().map_err(|e| e.to_string())?;
             }
             std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
-            Ok((len as usize, hold))
+            Ok((len as usize, hold, shadow))
         })();
         if r.is_err() {
             let _ = std::fs::remove_file(&tmp);
@@ -229,8 +244,9 @@ impl App {
         &self,
         f: &mut std::fs::File,
         spill_at: usize,
-    ) -> Result<(u64, std::time::Duration), String> {
+    ) -> Result<(u64, std::time::Duration, crate::devdays::Shadow), String> {
         use std::io::{Seek, SeekFrom, Write};
+        let lo = shadow_lo(self.now());
         {
             let mut head = Vec::with_capacity(20);
             head.extend_from_slice(MAGIC);
@@ -244,8 +260,11 @@ impl App {
             put_samples(&mut e, &samples);
             drop(samples);
             self.store.read(|d| crate::daily::put(&mut e, &d.daily, 0));
-            self.store
-                .read(|d| crate::devdays::put(&mut e, &d.dev_days, 0));
+            // What the file holds is what the next journal record changes.
+            let shadow = self.store.read(|d| {
+                crate::devdays::put(&mut e, &d.dev_days, 0);
+                crate::devdays::shadow(&d.dev_days, lo)
+            });
             let hold = {
                 let mut out = |b: &[u8]| -> Result<(), String> {
                     sum.update(b);
@@ -258,11 +277,20 @@ impl App {
                 out(&e.0)?;
                 hold
             };
-            f.write_all(&sum.finish()).map_err(|e| e.to_string())?;
+            let digest = sum.finish();
+            f.write_all(&digest).map_err(|e| e.to_string())?;
             f.seek(SeekFrom::Start(12))
                 .and_then(|_| f.write_all(&len.to_le_bytes()))
                 .map_err(|e| e.to_string())?;
-            Ok((len + 52, hold))
+            Ok((
+                len + 52,
+                hold,
+                crate::devdays::Shadow {
+                    base: base_of(&digest),
+                    seq: 1,
+                    ..shadow
+                },
+            ))
         }
     }
 
@@ -284,7 +312,7 @@ impl App {
             .open(&path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let _ = std::fs::remove_file(&path);
-        let (len, _) = self.encode_snapshot(&mut f, SPILL)?;
+        let (len, _, _) = self.encode_snapshot(&mut f, SPILL)?;
         std::io::Seek::rewind(&mut f).map_err(|e| e.to_string())?;
         Ok((f, len))
     }
@@ -307,9 +335,12 @@ impl App {
     pub fn save_history(&self) -> Result<Written, String> {
         let t0 = self.now();
         let dir = self.store.dir();
-        let (bytes, hold) = if trial() == "dry" {
+        let (bytes, hold, shadow) = if trial() == "dry" {
             let (b, hold) = self.snapshot();
-            (b.len(), hold)
+            let lo = shadow_lo(t0);
+            let s = self.store.read(|d| crate::devdays::shadow(&d.dev_days, lo));
+            let base = base_of(&b[b.len() - 32..]);
+            (b.len(), hold, crate::devdays::Shadow { base, seq: 1, ..s })
         } else {
             self.write_snapshot(&dir.join(FILE), SPILL)?
         };
@@ -318,6 +349,10 @@ impl App {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{JOURNAL}: {e}")),
         }
+        *self
+            .history_shadow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(shadow);
         self.history_mark.store(
             t0.saturating_sub(OVERLAP),
             std::sync::atomic::Ordering::Relaxed,
@@ -338,12 +373,23 @@ impl App {
         let mark = self.history_mark.load(std::sync::atomic::Ordering::Relaxed);
         let dir = self.store.dir();
         let size = |f: &str| std::fs::metadata(dir.join(f)).map_or(0, |m| m.len());
-        if mark == 0 || size(JOURNAL) > (size(FILE) / 2).max(JOURNAL_MIN) {
+        let old = self
+            .history_shadow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let Some(old) = old.filter(|_| mark != 0) else {
+            return self.save_history();
+        };
+        if size(JOURNAL) > (size(FILE) / 2).max(JOURNAL_MIN) {
             return self.save_history();
         }
         let t0 = self.now();
         let mut e = Enc(Vec::with_capacity(1 << 16));
         e.u64(mark);
+        // Format 5: the snapshot this record follows and its place after it.
+        e.u64(old.base);
+        e.u32(old.seq);
         let samples: Vec<Sample> = self.store.read(|d| {
             d.history
                 .iter()
@@ -356,8 +402,16 @@ impl App {
         let from = (mark.saturating_sub(OVERLAP) / crate::daily::DAY) as u32;
         self.store
             .read(|d| crate::daily::put(&mut e, &d.daily, from));
-        self.store
-            .read(|d| crate::devdays::put(&mut e, &d.dev_days, from));
+        // Only what changed since the files' days (faz-35/02).
+        let lo = shadow_lo(t0);
+        let shadow = self.store.read(|d| {
+            crate::devdays::put_changes(&mut e, &d.dev_days, &old, from);
+            crate::devdays::Shadow {
+                base: old.base,
+                seq: old.seq + 1,
+                ..crate::devdays::shadow(&d.dev_days, lo)
+            }
+        });
         let hold = self.metrics.encode(&mut e, Some(mark), CHUNK);
         let bytes = seal_as(JMAGIC, &e.0);
         let path = dir.join(JOURNAL);
@@ -377,6 +431,10 @@ impl App {
             f.sync_all()
         })();
         r.map_err(|e| format!("{}: {e}", path.display()))?;
+        *self
+            .history_shadow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(shadow);
         self.history_mark.store(
             t0.saturating_sub(OVERLAP),
             std::sync::atomic::Ordering::Relaxed,
@@ -404,6 +462,10 @@ impl App {
         let mut line = self
             .restore_history(&bytes)
             .map_err(|e| format!("{}: {e}; starting without history", path.display()))?;
+        // restore_history checked the file: its last 32 bytes are the checksum.
+        let base = base_of(&bytes[bytes.len() - 32..]);
+        let mut seq = 1u32;
+        let mut skipped = 0;
         let journal = match std::fs::read(dir.join(JOURNAL)) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -417,6 +479,15 @@ impl App {
             let mut d = Dec(p);
             let r = (|| {
                 let _since = d.u64()?;
+                if format >= 5 {
+                    let (b, s) = (d.u64()?, d.u32()?);
+                    if (b, s) != (base, seq) {
+                        // Taken before this snapshot (a stop between the
+                        // snapshot and emptying the journal) or replayed
+                        // already: the snapshot has it.
+                        return Ok(None);
+                    }
+                }
                 let samples = read_samples(&mut d, format)?;
                 let days = if format >= 3 {
                     crate::daily::read(&mut d)?
@@ -424,20 +495,33 @@ impl App {
                     Default::default()
                 };
                 let mut dev = crate::devdays::DevMap::new();
-                if format >= 4 {
+                let mut changes = None;
+                if format >= 5 {
+                    changes = Some(crate::devdays::read_changes(&mut d)?);
+                } else if format == 4 {
                     crate::devdays::read(&mut d, &mut dev, |id| ids.contains(id))?;
                 }
                 self.metrics.apply(&mut d, |id| ids.contains(id))?;
                 if !d.0.is_empty() {
                     return Err("bytes after the end".to_string());
                 }
-                Ok((samples, days, dev))
+                Ok(Some((samples, days, dev, changes)))
             })();
-            let Ok((samples, days, dev)) = r else { break };
+            let Ok(r) = r else { break };
+            let Some((samples, days, dev, changes)) = r else {
+                skipped += 1;
+                continue;
+            };
+            if format >= 5 {
+                seq += 1;
+            }
             self.store.update(|tx| {
                 // A record's days are whole: they replace those before.
                 tx.data.daily.extend(days);
                 merge(&mut tx.data.dev_days, dev);
+                if let Some(c) = changes {
+                    c.apply(&mut tx.data.dev_days, |id| ids.contains(id));
+                }
                 let last = tx.data.history.back().map_or(0, |s| s.time);
                 tx.data
                     .history
@@ -449,10 +533,23 @@ impl App {
             applied += 1;
         }
         line.push_str(&format!(", {applied} journal records"));
+        if skipped > 0 {
+            line.push_str(&format!(" ({skipped} skipped: the snapshot holds them)"));
+        }
         if damaged {
             line.push_str(" (the rest of the journal was damaged or cut: left out)");
         }
         // What is in memory now is on disk: the next write is a journal record.
+        let lo = shadow_lo(self.now());
+        let shadow = self.store.read(|d| crate::devdays::shadow(&d.dev_days, lo));
+        *self
+            .history_shadow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(crate::devdays::Shadow {
+            base,
+            seq,
+            ..shadow
+        });
         self.history_mark.store(
             self.now().saturating_sub(OVERLAP),
             std::sync::atomic::Ordering::Relaxed,
@@ -778,6 +875,15 @@ mod tests {
             }
             a.metrics.record_preview("d1", *t, &field(*t, k as f64));
             a.clock.store(*t, std::sync::atomic::Ordering::Relaxed);
+            // The device's own days too: format 5 journals only their change.
+            let now = *t;
+            a.store
+                .update(|tx| {
+                    let d = tx.data.dev_days.entry("d1".into()).or_default();
+                    crate::devdays::add(d, now, 300, k % 2 == 0);
+                    Ok::<(), String>(())
+                })
+                .unwrap();
         };
         // No snapshot yet: the first write takes one.
         step(&a, &mut t, 1);
@@ -791,16 +897,28 @@ mod tests {
             sizes.push(w.bytes);
         }
         assert!(sizes.iter().all(|&b| b < 1000), "{sizes:?}");
+        // `run` (the offline run going on) is kept in memory only.
+        let days = |b: &App| {
+            b.store.read(|d| {
+                let mut x = d.dev_days.get("d1").map(|x| (**x).clone());
+                if let Some(x) = x.as_mut() {
+                    x.run = 0;
+                }
+                format!("{x:?}")
+            })
+        };
         let want = (
             a.metrics.view("d1", 86_400, t),
             a.metrics.view("d1", 3600, t),
             a.metrics.preview_view("d1", "meter", "v", 86_400, t),
+            days(&a),
         );
         let got = |b: &App| {
             (
                 b.metrics.view("d1", 86_400, t),
                 b.metrics.view("d1", 3600, t),
                 b.metrics.preview_view("d1", "meter", "v", 86_400, t),
+                days(b),
             )
         };
         let b = app(&d);
@@ -827,7 +945,8 @@ mod tests {
         // Replayed twice over a snapshot that has it all: no change.
         std::fs::write(&j, [bytes.clone(), bytes.clone()].concat()).unwrap();
         let e = app(&d);
-        e.load_history().unwrap();
+        let line = e.load_history().unwrap();
+        assert!(line.contains("4 journal records (4 skipped"), "{line}");
         assert_eq!(got(&e), want);
 
         // A snapshot (as on stop) empties the journal.
@@ -837,6 +956,70 @@ mod tests {
         let f = app(&d);
         assert!(f.load_history().unwrap().ends_with("0 journal records"));
         assert_eq!(got(&f), want);
+        // A stop between the new snapshot and emptying the journal: the old
+        // records are left out, not counted twice over it.
+        std::fs::write(&j, &bytes).unwrap();
+        let g = app(&d);
+        let line = g.load_history().unwrap();
+        assert!(line.contains("0 journal records (4 skipped"), "{line}");
+        assert_eq!(got(&g), want);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_journal_record_of_format_4_still_carries_whole_days() {
+        // An old server's journal (whole days of every device) next to its
+        // snapshot: the new server reads it, then journals its own changes.
+        let d = std::env::temp_dir().join(format!("es-fleet-journal4-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let a = app(&d);
+        let t0: u64 = 1_800_000_000;
+        a.clock.store(t0, std::sync::atomic::Ordering::Relaxed);
+        a.store
+            .update(|tx| {
+                let dev: crate::store::Device = serde_json::from_value(json!({
+                    "id": "d1", "name": "d1", "public_key": "k", "enrolled": t0,
+                    "every": 30, "status": {}
+                }))
+                .unwrap();
+                tx.put(dev)
+            })
+            .unwrap();
+        let add = |a: &App, t: u64, on: bool| {
+            a.store.update(|tx| {
+                let x = tx.data.dev_days.entry("d1".into()).or_default();
+                crate::devdays::add(x, t, 300, on);
+            })
+        };
+        add(&a, t0, true);
+        assert!(a.write_history().unwrap().snapshot);
+        add(&a, t0 + 300, false);
+        add(&a, t0 + 600, true);
+        let mut e = Enc(Vec::new());
+        e.u64(t0);
+        put_samples(&mut e, &[]);
+        a.store.read(|x| crate::daily::put(&mut e, &x.daily, 0));
+        a.store
+            .read(|x| crate::devdays::put(&mut e, &x.dev_days, 0));
+        a.metrics.encode(&mut e, Some(t0), CHUNK);
+        let mut rec = seal_as(JMAGIC, &e.0);
+        rec[8..12].copy_from_slice(&4u32.to_le_bytes());
+        std::fs::write(d.join(JOURNAL), &rec).unwrap();
+        let days = |b: &App| b.store.read(|x| x.dev_days.get("d1").unwrap().get(20833));
+        let b = app(&d);
+        let line = b.load_history().unwrap();
+        assert!(line.ends_with("1 journal records"), "{line}");
+        assert_eq!(days(&b), days(&a));
+        // Then a record of format 5 after it.
+        add(&b, t0 + 900, false);
+        b.clock
+            .store(t0 + 900, std::sync::atomic::Ordering::Relaxed);
+        assert!(!b.write_history().unwrap().snapshot);
+        let c = app(&d);
+        let line = c.load_history().unwrap();
+        assert!(line.ends_with("2 journal records"), "{line}");
+        assert_eq!(days(&c), days(&b));
+        assert_ne!(days(&c), days(&a));
         std::fs::remove_dir_all(&d).unwrap();
     }
 

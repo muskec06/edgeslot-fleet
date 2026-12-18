@@ -4,6 +4,7 @@
 //! the 35 days, and prints one JSON line: the resident memory they add,
 //! `history.bin` and a journal record with and without them, write and
 //! read times, a site's worst-20 query, and whether a reload is the same.
+//! The journal record follows ten samples of every device (faz-35/02).
 
 use std::time::Instant;
 
@@ -102,11 +103,21 @@ fn main() -> Result<(), String> {
         )
     });
     let query_ms = q.elapsed().as_secs_f64() * 1000.0;
-    // A journal record five minutes later: today's (and yesterday's) days.
-    app.clock.store(
-        edgeslot_fleet::store::now() + 300,
-        std::sync::atomic::Ordering::Relaxed,
-    );
+    // A journal record five minutes later, after ten samples of every
+    // device as the server's tick counts them (faz-35/02: only what
+    // changed is written; a device in 97 stays offline).
+    let t5 = edgeslot_fleet::store::now();
+    app.store.update(|tx| {
+        for s in 1..=10u64 {
+            for (i, id) in ids.iter().enumerate() {
+                if let Some(d) = tx.data.dev_days.get_mut(id) {
+                    devdays::add(d, t5 + s * 30, 30, i % 97 != 0);
+                }
+            }
+        }
+    });
+    app.clock
+        .store(t5 + 300, std::sync::atomic::Ordering::Relaxed);
     let w = Instant::now();
     let journal = app.write_history()?;
     let journal_ms = w.elapsed().as_secs_f64() * 1000.0;

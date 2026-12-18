@@ -15,8 +15,10 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-/// The format this server writes.
-pub const DATA_FORMAT: u32 = 1;
+/// The format this server writes: 2 since faz-35/02 (history format 5,
+/// journal records of device days as changes; an older server cannot
+/// read them).
+pub const DATA_FORMAT: u32 = 2;
 /// The marker in the data folder.
 pub const FILE: &str = "data-format.json";
 /// Where the backups taken before an upgrade go, inside the data folder.

@@ -1,0 +1,33 @@
+{
+  "step": "faz-35/02-gunluk-kaydi-kucultme",
+  "machine": "x86_64 container (x86; board: not measured)",
+  "command": "cargo run -p edgeslot-fleet --release --example device_days",
+  "result": {
+    "added_bytes": 4390000,
+    "days": 35,
+    "devices": 10000,
+    "first_sample_ms": 2.8,
+    "history_bytes_with": 4390072,
+    "history_bytes_without": 72,
+    "journal_bytes": 2506,
+    "journal_ms": 13.6,
+    "loaded": "history: 0 fleet samples, metrics of 0 devices, field data of 0 devices, 1 journal records",
+    "read_ms": 94.1,
+    "rss_added_kb": 3368,
+    "same_after_reload": true,
+    "sample_ms": 0.6,
+    "site_devices": 157,
+    "worst_listed": 20,
+    "worst_query_ms": 1.9,
+    "write_ms_with": 43.3,
+    "write_ms_without": 1.5
+  },
+  "before": {
+    "source": "results/2026-12-14-site-devices.json (faz-33/03)",
+    "journal_bytes": 310080,
+    "note": "whole days of every device in each record; that run had no samples between the snapshot and the record"
+  },
+  "after_note": "history format 5: a record carries each day's most common change once and the devices that changed otherwise; this run adds ten samples of every device (1 in 97 offline) before the record; each record names its snapshot (8 bytes of its checksum) and its place after it, so a record is never counted twice",
+  "target_bytes": 40000,
+  "passed": true
+}

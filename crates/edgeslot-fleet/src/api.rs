@@ -89,6 +89,9 @@ pub struct App {
     /// Where the next history journal record starts (faz-24/03; 0: no
     /// snapshot on disk yet, the next write takes one).
     pub history_mark: std::sync::atomic::AtomicU64,
+    /// The device days the history files hold of the recent days: a
+    /// journal record writes only the change from them (faz-35/02).
+    pub history_shadow: std::sync::Mutex<Option<crate::devdays::Shadow>>,
     /// `serve --history-by KEY`: history samples also count devices per
     /// value of this label (faz-30/01).
     pub history_by: std::sync::OnceLock<String>,
@@ -219,6 +222,7 @@ impl App {
             lock: Default::default(),
             last_backup: Default::default(),
             history_mark: Default::default(),
+            history_shadow: Default::default(),
             history_by: Default::default(),
             fills: Default::default(),
             oidc: None,

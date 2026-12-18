@@ -4,9 +4,9 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-35/02-gunluk-kaydi-kucultme
-**Rapor sayacı:** 3/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
-**Son rapor:** docs/reports/2026-12-14-faz-34-faz-sonu.md
+**Sıradaki adım:** faz-35/03-surum-otomasyonu
+**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Son rapor:** docs/reports/2026-12-18-faz-35-ara.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86)
 
 ## Fazlar
@@ -59,7 +59,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | [00a-filo-depo-hazirlik](steps/faz-35/00a-filo-depo-hazirlik.md) | tamam | (9f6c42c) |
 | [00b-filo-depo-tasima](steps/faz-35/00b-filo-depo-tasima.md) | tamam | (de80fa6) |
 | [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | tamam | (cb4e815) |
-| [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | bekliyor |  |
+| [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | tamam | (bu commit) |
 | [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | bekliyor |  |
 | [04-faz35-kapisi](steps/faz-35/04-faz35-kapisi.md) | bekliyor |  |
 
@@ -77,6 +77,14 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-35/02-gunluk-kaydi-kucultme — tamam (bu commit)
+- Ne var: geçmiş biçim 5 (DATA_FORMAT 2): günlük kaydı cihaz günlerinin yalnız değişimini taşır (her günün en sık değişimi bir kez + farklı değişen cihazlar); kayıt dayandığı anlık görüntünün özetini ve sıra numarasını taşır, iki kez ya da yeni görüntü üstüne uygulanmaz; biçim 4 kayıtları okunur
+- Sonraki adımın kullanacağı: `cargo run -p edgeslot-fleet --release --example device_days` (journal_bytes, same_after_reload)
+- Çalıştır: `cargo test -p edgeslot-fleet --lib history devdays`
+- Ölçüm (x86, 10k cihaz, 35 gün; kartta ölçülmedi): kayıt 310 080 → 2 506 B, yazma 13,6 ms, yeniden yükleme aynı; hedef ≤40 KB
+- Karar: D-224
+- Açık/sorun: scripts/upgrade_check.py açık deponun bölünmeden önceki commit'ine (d0bd3c8) worktree açar, bu depoda yok; check.sh çağırmıyor → 03'te sürüm etiketine bağlanacak
+
 ### faz-35/01-systemd-ile-sunucu — tamam (cb4e815)
 - Ne var: scripts/vm_fleet_init.py (açık deponun vm_init.py yardımcıları; Debian 12 VM, iki açılış: install_fleet → yeniden başlatma → SIGKILL → aynı VM'de `curl …/install.sh | sh -s -- --fleet` cihaz kurulumu → işaretsiz klasörle yükseltme → `--uninstall --purge`), FLEET.md notu
 - Sonraki adımın kullanacağı: `python3 scripts/vm_fleet_init.py --out <json>` (gate_faz35 çağırır; root + debootstrap gerekir)
@@ -92,11 +100,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Ölçüm (x86): iki depoda check temiz; bu depoda 132 test
 - Karar: D-223 (iki depo düzeni, sürüm eşitliği, `edgeslot:` öneki)
 - Açık/sorun: install.sh --fleet'in sunucuya karşı uçtan uca testi (açıkta test_install_sh'ın filo kısmı) artık hiçbir check'te koşmuyor → 03'te açık dist + FLEET_BIN ile buraya
-
-### faz-35/00a-filo-depo-hazirlik — tamam (9f6c42c)
-- Ne var: scripts/split_fleet.py (gizli deponun ağacı: subtree geçmişi 76 commit, git bağımlılığı sabit commit'te, gömülü install.sh kopyası + yeni depoda sync_runtime.sh, ajan testi tests/agent.rs, 32 betik, FLEET.md, filo sonuçları, kendi check.sh'ı)
-- Sonraki adımın kullanacağı: `python3 scripts/split_fleet.py --out <d> [--rev <push edilmiş commit>]`; açık taraf listesi 00b dosyasında
-- Çalıştır: üretilen ağaçta `bash scripts/check.sh`
-- Ölçüm (x86): üretilen ağaçta check temiz (fmt, clippy, 3 musl hedefi, birim + ajan testleri, scope-scan, panel-xss)
-- Karar: D-222 (ad önerisi edgeslot-fleet; açık depo geçmişi yeniden yazılmaz)
-- Açık/sorun: açık depoda ajan–sunucu uçtan uca testi kalmaz → gizli depoda gece açık main'e karşı koşulacak

@@ -188,6 +188,220 @@ pub(crate) fn read(
     Ok(())
 }
 
+impl Day {
+    fn is_zero(&self) -> bool {
+        *self == Day::default()
+    }
+
+    /// `self - base`, field by field, when no field went down.
+    fn minus(&self, base: &Day) -> Option<Day> {
+        Some(Day {
+            secs: self.secs.checked_sub(base.secs)?,
+            online: self.online.checked_sub(base.online)?,
+            outages: self.outages.checked_sub(base.outages)?,
+            longest: self.longest.checked_sub(base.longest)?,
+        })
+    }
+
+    fn plus(&self, d: &Day) -> Day {
+        Day {
+            secs: self.secs.saturating_add(d.secs),
+            online: self.online.saturating_add(d.online),
+            outages: self.outages.saturating_add(d.outages),
+            longest: self.longest.saturating_add(d.longest),
+        }
+    }
+}
+
+/// What the history files hold of the recent days, per device (faz-35/02):
+/// every device of the map at the last write, with its days from `lo` on.
+/// A journal record carries only the change from it, and names the
+/// snapshot it follows (`base`, the first bytes of its checksum) and its
+/// place after it (`seq`, the next record's): replayed over another
+/// snapshot or twice, a change would count twice.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Shadow {
+    pub lo: u32,
+    pub days: HashMap<String, Vec<(u32, Day)>>,
+    pub base: u64,
+    pub seq: u32,
+}
+
+impl Shadow {
+    fn day(&self, id: &str, k: u32) -> Day {
+        self.days
+            .get(id)
+            .and_then(|v| v.iter().find(|(d, _)| *d == k))
+            .map_or_else(Day::default, |x| x.1)
+    }
+}
+
+/// The map's recent days as the history files will hold them.
+pub(crate) fn shadow(map: &DevMap, lo: u32) -> Shadow {
+    let days = map
+        .iter()
+        .map(|(id, d)| {
+            let first = lo.max((d.last + 1).saturating_sub(DAYS as u32));
+            let v = (first..=d.last)
+                .filter_map(|k| d.get(k).filter(|x| !x.is_zero()).map(|x| (k, x)))
+                .collect();
+            (id.clone(), v)
+        })
+        .collect();
+    Shadow {
+        lo,
+        days,
+        base: 0,
+        seq: 0,
+    }
+}
+
+/// A journal record's device days (history format 5): the days from
+/// `from` on as changes from `old`. Devices added since `old` are listed
+/// first. For each day, the change most devices share is written once and
+/// applies to every device the reader holds; a device whose day changed
+/// otherwise (or a new one) is written with its whole day. 10 000 devices
+/// online all along take a few bytes, where the whole days took ~310 KB.
+pub(crate) fn put_changes(e: &mut Enc, map: &DevMap, old: &Shadow, from: u32) {
+    let mut ids: Vec<&String> = map.keys().collect();
+    ids.sort();
+    let new: Vec<&&String> = ids
+        .iter()
+        .filter(|id| !old.days.contains_key(**id))
+        .collect();
+    e.u32(new.len() as u32);
+    for id in &new {
+        e.str(id);
+    }
+    let last = map.values().map(|d| d.last).max().unwrap_or(0);
+    let first = from.min(last.saturating_add(1));
+    e.u32(last.saturating_add(1) - first);
+    for k in first..=last {
+        let cur = |id: &str| map[id].get(k).unwrap_or_default();
+        // The shadow lacks the day (it never should): whole days only.
+        let mode = if k < old.lo {
+            None
+        } else {
+            let mut n: HashMap<(u16, u16, u8, u16), usize> = HashMap::new();
+            for id in ids.iter().filter(|id| old.days.contains_key(**id)) {
+                if let Some(x) = cur(id).minus(&old.day(id, k)) {
+                    *n.entry((x.secs, x.online, x.outages, x.longest))
+                        .or_default() += 1;
+                }
+            }
+            n.into_iter()
+                .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
+                .map(|((secs, online, outages, longest), _)| Day {
+                    secs,
+                    online,
+                    outages,
+                    longest,
+                })
+        };
+        e.u32(k);
+        let mut rest: Vec<(&String, Day)> = Vec::new();
+        for id in &ids {
+            let x = cur(id);
+            let member = old.days.contains_key(*id)
+                && mode.is_some_and(|m| x.minus(&old.day(id, k)) == Some(m));
+            if !member && (!x.is_zero() || old.days.contains_key(*id)) {
+                rest.push((id, x));
+            }
+        }
+        match mode {
+            Some(m) => {
+                e.u16(1);
+                put_day(e, &m);
+            }
+            None => e.u16(0),
+        }
+        e.u32(rest.len() as u32);
+        for (id, x) in rest {
+            e.str(id);
+            put_day(e, &x);
+        }
+    }
+}
+
+fn put_day(e: &mut Enc, x: &Day) {
+    e.u16(x.secs);
+    e.u16(x.online);
+    e.u16(x.outages.into());
+    e.u16(x.longest);
+}
+
+fn read_day(d: &mut Dec) -> Result<Day, String> {
+    Ok(Day {
+        secs: d.u16()?,
+        online: d.u16()?,
+        outages: d.u16()?.min(u8::MAX.into()) as u8,
+        longest: d.u16()?,
+    })
+}
+
+/// A journal record's device days as read, to apply in order.
+#[derive(Debug, Default)]
+pub(crate) struct Changes {
+    new: std::collections::HashSet<String>,
+    days: Vec<(u32, Option<Day>, HashMap<String, Day>)>,
+}
+
+/// Reads what [`put_changes`] wrote.
+pub(crate) fn read_changes(d: &mut Dec) -> Result<Changes, String> {
+    let mut c = Changes::default();
+    for _ in 0..d.count(2)? {
+        c.new.insert(d.str()?);
+    }
+    for _ in 0..d.count(10)? {
+        let k = d.u32()?;
+        let mode = match d.u16()? {
+            0 => None,
+            1 => Some(read_day(d)?),
+            f => return Err(format!("device days: bad change kind {f}")),
+        };
+        let mut rest = HashMap::new();
+        for _ in 0..d.count(10)? {
+            let id = d.str()?;
+            rest.insert(id, read_day(d)?);
+        }
+        c.days.push((k, mode, rest));
+    }
+    Ok(c)
+}
+
+impl Changes {
+    /// Applies the record to `map`, which must hold what the history files
+    /// held before it (the snapshot and the records before it, in order).
+    pub(crate) fn apply(self, map: &mut DevMap, keep: impl Fn(&str) -> bool) {
+        for (k, mode, rest) in self.days {
+            if let Some(m) = mode {
+                for (id, e) in map.iter_mut() {
+                    if rest.contains_key(id) || self.new.contains(id) {
+                        continue;
+                    }
+                    let x = e.get(k).unwrap_or_default().plus(&m);
+                    if !x.is_zero() {
+                        e.set(k, x);
+                    }
+                }
+            }
+            for (id, x) in rest {
+                if keep(&id) {
+                    let e = map.entry(id).or_default();
+                    if !x.is_zero() {
+                        e.set(k, x);
+                    }
+                }
+            }
+        }
+        for id in self.new {
+            if keep(&id) {
+                map.entry(id).or_default();
+            }
+        }
+    }
+}
+
 /// The `n` worst of `devices` (id, name) over the days `first..next`:
 /// lowest online share first; devices with nothing counted are left out.
 /// Also the first day any of them had counted.
@@ -295,5 +509,67 @@ mod tests {
         read(&mut Dec(&e.0), &mut part, |id| id != "x").unwrap();
         assert_eq!(part["d1"].get(day0 + 37).map_or(0, |x| x.secs), 0);
         assert_eq!(part["d1"].get(day0 + 39), d.get(day0 + 39));
+    }
+
+    /// Journal records of changes (faz-35/02): replayed in order onto
+    /// what the files held, they give back every device's days exactly,
+    /// through new and deleted devices, outages, revoked (uncounted)
+    /// devices and midnight; and a fleet online all along costs bytes, not
+    /// a line per device.
+    #[test]
+    fn changes_replay_to_the_same_days() {
+        let day0 = 20_000u64;
+        let mut map = DevMap::new();
+        for i in 0..200u64 {
+            let mut d = DevDays::default();
+            add(&mut d, day0 * DAY + 3600, 30, i % 7 != 0);
+            map.insert(format!("d{i:03}"), Box::new(d));
+        }
+        // What the snapshot held.
+        let mut disk = map.clone();
+        let mut old = shadow(&map, 0);
+        let mut quiet = 0;
+        for round in 0..12u64 {
+            let now = day0 * DAY + 80_000 + round * 1200; // crosses midnight
+            for (i, (id, d)) in map.iter_mut().enumerate() {
+                if id == "d005" {
+                    continue; // revoked: not counted
+                }
+                for s in 0..10 {
+                    add(d, now + s * 30, 30, (i as u64 + round) % 23 != 0);
+                }
+                if i % 50 == round as usize {
+                    add_outage(d, now);
+                }
+            }
+            if round == 3 {
+                let mut d = DevDays::default();
+                add(&mut d, now, 30, true);
+                map.insert("new1".into(), Box::new(d));
+                map.insert("new0".into(), Box::new(DevDays::default()));
+            }
+            if round == 5 {
+                map.remove("d010");
+            }
+            let from = (now.saturating_sub(600) / DAY) as u32;
+            let mut e = Enc(Vec::new());
+            put_changes(&mut e, &map, &old, from);
+            if round == 1 {
+                quiet = e.0.len();
+            }
+            let alive = |id: &str| map.contains_key(id);
+            let c = read_changes(&mut Dec(&e.0)).unwrap();
+            c.apply(&mut disk, alive);
+            disk.retain(|id, _| map.contains_key(id));
+            old = shadow(&map, from.saturating_sub(1));
+            assert_eq!(disk.len(), map.len(), "round {round}");
+            for (id, d) in &map {
+                for k in (day0 as u32 - 1)..=(day0 as u32 + 1) {
+                    assert_eq!(disk[id].get(k), d.get(k), "round {round}, {id}, day {k}");
+                }
+            }
+        }
+        // 200 devices, ~9 with another change: far below a line each (~23 B).
+        assert!(quiet < 200 * 23 / 4, "{quiet} bytes");
     }
 }
