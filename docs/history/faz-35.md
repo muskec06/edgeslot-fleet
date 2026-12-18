@@ -11,7 +11,7 @@
 | [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | tamam | (cb4e815) |
 | [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | tamam | (3376db2) |
 | [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | tamam | (8191ac7) |
-| [04-faz35-kapisi](steps/faz-35/04-faz35-kapisi.md) | tamam | (bu commit) |
+| [04-faz35-kapisi](steps/faz-35/04-faz35-kapisi.md) | tamam | (78eccdd) |
 
 ### faz-35/00a-filo-depo-hazirlik — tamam (9f6c42c)
 - Ne var: scripts/split_fleet.py (gizli deponun ağacı: subtree geçmişi 76 commit, git bağımlılığı sabit commit'te, gömülü install.sh kopyası + yeni depoda sync_runtime.sh, ajan testi tests/agent.rs, 32 betik, FLEET.md, filo sonuçları, kendi check.sh'ı)

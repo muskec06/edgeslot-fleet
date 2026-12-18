@@ -77,7 +77,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-35/04-faz35-kapisi — tamam (bu commit)
+### faz-35/04-faz35-kapisi — tamam (78eccdd)
 - Ne var: scripts/gate_faz35.py (VM systemd, biçim 5 günlüğü, CI sürüm betiği + iki kurulum testi, iş akışları, yükseltme 0→2 ve 1→2, önceki kapılar); bu deponun check.sh'ı kendi TMPDIR'ı ve eski klasör temizliğiyle; gate_faz28/29 ajan testini burada, lockfile testini sabit açık kaynakta koşar
 - Açık depo (027fafa): qemu altında kök olmadan eklentiler tek kullanıcı ve kısıtsız → o durumda descriptor testi atlanır; after_timeout testi start_all'dan önce ölçer → açık CI yeşil
 - Ölçüm (x86): kapı 41/41 (tmp, bulk28, lock, backup yeniden koştu; nedenler results/2026-12-18-gate-faz35.json `rerun`); yedekte en uzun nabız 48,6 ms (ilk 72,7, sessiz 50,9)
