@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::api::App;
 use crate::http::Response;
 
-pub const INSTALL_SH: &str = include_str!("../../../scripts/install.sh");
+pub const INSTALL_SH: &str = include_str!("../dist/install.sh");
 
 /// Where `/dist/` comes from.
 #[derive(Debug, Clone, Default)]
