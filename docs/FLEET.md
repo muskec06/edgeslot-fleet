@@ -34,7 +34,7 @@ docs/SECURITY.md for the threat model.
 From the release files (scripts/release_fleet.sh output, with the runtime release of edgeslot:scripts/release.sh merged in; faz-34/01):
 
 ```
-sudo sh install_fleet.sh --from https://releases.example/edgeslot/0.0.1 --key release.pub \
+sudo sh install_fleet.sh --from https://releases.example/edgeslot/0.1.0 --key release.pub \
     --public-url https://fleet.example
 ```
 
@@ -876,7 +876,7 @@ uploading until none is left or its next round is due.
 `POST /api/v1/devices/<id>/heartbeat`, signed, a JSON object:
 
 ```json
-{"version": "0.0.1", "arch": "aarch64", "every": 10, "uptime": 3600, "mem_kb": 900,
+{"version": "0.1.0", "arch": "aarch64", "every": 10, "uptime": 3600, "mem_kb": 900,
  "plugins": [{"name": "meter", "version": "1.0.0", "state": "running", "restarts": 0, "last_exit": null}]}
 ```
 

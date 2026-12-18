@@ -1,0 +1,232 @@
+{
+ "step": "faz-36/00-surum-0-1-0",
+ "machine": "x86_64 container (x86; board: not measured)",
+ "version": "0.1.0",
+ "published": false,
+ "note": "prepared only (user's choice 'Yalniz hazirla'): no tag, no GitHub Release; signed with a throwaway CI key (UNSIGNED.txt), so the .slot and .pub hashes change with the real key; plain binaries are reproducible and keep their hashes",
+ "public": {
+  "commit": "c41e1cfb038e",
+  "command": "bash edgeslot:scripts/release_ci.sh --tag v0.1.0",
+  "wall_s": 294,
+  "repro_differing_binaries": 0,
+  "slots_verified": 4,
+  "files": {
+   "LICENSE": {
+    "bytes": 11357,
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+   },
+   "NOTICE": {
+    "bytes": 471,
+    "sha256": "d3a5c92c720ae9bfb707a0d22c7f3e9346703b012c122fe0595697303206e7c5"
+   },
+   "THIRD_PARTY.md": {
+    "bytes": 1238,
+    "sha256": "a941871f38552e1be2895210086467a3ab18c98aa05badb24e861446ae23c769"
+   },
+   "UNSIGNED.txt": {
+    "bytes": 104,
+    "sha256": "0a21507ac2e39b1e140d9361a30d453b011066167e0f354de08c552d39e3ac36"
+   },
+   "apparmor-edgeslotd": {
+    "bytes": 901,
+    "sha256": "4d987a5067bfd22e9e2639a48803d33b744497f1ee5f15f8356badad2e1c6b2d"
+   },
+   "container-run-0.1.0-aarch64": {
+    "bytes": 486080,
+    "sha256": "e0c5a8096ff20271563f6ba36370cb14a78839e72961db6263e5cc17c8c621ef"
+   },
+   "container-run-0.1.0-armv7": {
+    "bytes": 464700,
+    "sha256": "bd0d60a7a788b10001a0ace28ded919a9e15045348bd7cf9fcb3dba92f141489"
+   },
+   "container-run-0.1.0-i686": {
+    "bytes": 538760,
+    "sha256": "0c874343e625f93f88e616d78d7d8bafbec649a482ece3a750180c230f5be807"
+   },
+   "container-run-0.1.0-x86_64": {
+    "bytes": 540072,
+    "sha256": "a711dc8a43b26c001a46bbe67ce3630cd9f33cf160282ddaa0d041d2cf1b7e83"
+   },
+   "edgeslot-0.1.0-aarch64": {
+    "bytes": 1639240,
+    "sha256": "508f0881f48de23b00a8191b1fa7f77ec8b99bec6b8f52299f4336cfc691bdde"
+   },
+   "edgeslot-0.1.0-armv7": {
+    "bytes": 1675292,
+    "sha256": "731df57fe796b68e3eaa8e9084bd68268d5faaafd016d99c6c1b58b61a8034a2"
+   },
+   "edgeslot-0.1.0-i686": {
+    "bytes": 1824360,
+    "sha256": "2b1049598d5c15bad30d415853e85a90c6580629eeef46cb7a374e83d55076c4"
+   },
+   "edgeslot-0.1.0-x86_64": {
+    "bytes": 1909448,
+    "sha256": "4a6bc8396f4fcbeac3858ff6f5f789b12735419ed819167a44510705ab2f20b3"
+   },
+   "edgeslot-0.1.0.slot": {
+    "bytes": 7055872,
+    "sha256": "7800ee73bbead4e796e385ee5431028eaaa103e0a292a1e6d75022b8a645b322"
+   },
+   "edgeslot-ci-throwaway.pub": {
+    "bytes": 122,
+    "sha256": "f8f8dc92db06878a4b45ffab37ee17070171941bfc6c5214441c184e87edc036"
+   },
+   "edgeslotd-0.1.0-aarch64": {
+    "bytes": 1080088,
+    "sha256": "0527c117a1be694030e55fdb6c12c14670172ed54865118fc1c153da340a5c39"
+   },
+   "edgeslotd-0.1.0-armv7": {
+    "bytes": 1086156,
+    "sha256": "e7fbfd66c6d05f1fc0ba5d65d7c7b2aeffa781d32bee4b568f3ca826fd5f0dfd"
+   },
+   "edgeslotd-0.1.0-i686": {
+    "bytes": 1219848,
+    "sha256": "5964f07741e042b4087ffef16b51f0e2abaca928ba68495bf40406ee3ad0eb5a"
+   },
+   "edgeslotd-0.1.0-x86_64": {
+    "bytes": 1245448,
+    "sha256": "c39de62b65c641cee5d50dbdeb3aba4565d276c63c54b062f5d189b0b1e90d15"
+   },
+   "edgeslotd-0.1.0.slot": {
+    "bytes": 4638720,
+    "sha256": "f106898c0bd91eb07251c41113c94d0c24fcecd6aff96c4e6ae9698576b833c4"
+   },
+   "meter-0.1.0.slot": {
+    "bytes": 1784320,
+    "sha256": "ddc15057479479a476d725f1ece43507e72a6fa0b8e8ead35187baadffd2a333"
+   },
+   "modbus-sim-0.1.0-aarch64": {
+    "bytes": 410112,
+    "sha256": "233d44131426f09addfe0a1b0d26a7c86e3c73c82b5cae5d5563ee1beb47c23b"
+   },
+   "modbus-sim-0.1.0-armv7": {
+    "bytes": 380068,
+    "sha256": "f5caa30dbe74ee260a8c2d85f2c6ed6903210674375ab892e7cd706cb49986fb"
+   },
+   "modbus-sim-0.1.0-i686": {
+    "bytes": 463432,
+    "sha256": "8b222505c5e70e3fc06128aa8f134f4753f91d669ec50d1889529af2e493d9d4"
+   },
+   "modbus-sim-0.1.0-x86_64": {
+    "bytes": 455368,
+    "sha256": "49b5e7d898dc3670b48a2472ab4e1f43fe608e22fb16d9cbd7bb89b77c8c38ee"
+   },
+   "uplink-0.1.0.slot": {
+    "bytes": 2027520,
+    "sha256": "b423f44d693cebbfa0ab568d40ba67df35616fd891d43bc7300cb5f2d190945e"
+   }
+  }
+ },
+ "fleet": {
+  "command": "bash scripts/release_fleet_ci.sh --tag v0.1.0 (pin c41e1cf)",
+  "wall_s": 804,
+  "repro_differing_binaries": {
+   "public": 0,
+   "fleet": 0
+  },
+  "slots_verified": 5,
+  "files": {
+   "LICENSE": {
+    "bytes": 11357,
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+   },
+   "LICENSE-edgeslot-fleet": {
+    "bytes": 1341,
+    "sha256": "b4b49b0d55c82a579eeff19106dd2aa1d9276225f139ec49ffa649c449c76ce1"
+   },
+   "NOTICE": {
+    "bytes": 471,
+    "sha256": "d3a5c92c720ae9bfb707a0d22c7f3e9346703b012c122fe0595697303206e7c5"
+   },
+   "THIRD_PARTY.md": {
+    "bytes": 1238,
+    "sha256": "a941871f38552e1be2895210086467a3ab18c98aa05badb24e861446ae23c769"
+   },
+   "UNSIGNED.txt": {
+    "bytes": 115,
+    "sha256": "c5a6dc3ee9d937795faba5da3e6c97a5f99cc8f82f66ab48c16010bbcbddc943"
+   },
+   "apparmor-edgeslotd": {
+    "bytes": 901,
+    "sha256": "4d987a5067bfd22e9e2639a48803d33b744497f1ee5f15f8356badad2e1c6b2d"
+   },
+   "container-run-0.1.0-aarch64": {
+    "bytes": 486080,
+    "sha256": "e0c5a8096ff20271563f6ba36370cb14a78839e72961db6263e5cc17c8c621ef"
+   },
+   "container-run-0.1.0-armv7": {
+    "bytes": 464700,
+    "sha256": "bd0d60a7a788b10001a0ace28ded919a9e15045348bd7cf9fcb3dba92f141489"
+   },
+   "container-run-0.1.0-x86_64": {
+    "bytes": 540072,
+    "sha256": "a711dc8a43b26c001a46bbe67ce3630cd9f33cf160282ddaa0d041d2cf1b7e83"
+   },
+   "edgeslot-0.1.0-aarch64": {
+    "bytes": 1639240,
+    "sha256": "508f0881f48de23b00a8191b1fa7f77ec8b99bec6b8f52299f4336cfc691bdde"
+   },
+   "edgeslot-0.1.0-armv7": {
+    "bytes": 1675292,
+    "sha256": "731df57fe796b68e3eaa8e9084bd68268d5faaafd016d99c6c1b58b61a8034a2"
+   },
+   "edgeslot-0.1.0-x86_64": {
+    "bytes": 1909448,
+    "sha256": "4a6bc8396f4fcbeac3858ff6f5f789b12735419ed819167a44510705ab2f20b3"
+   },
+   "edgeslot-0.1.0.slot": {
+    "bytes": 5230592,
+    "sha256": "9d6e3ae3c2b665786961c1270dc15471d4f08b5cc41748a0ff2bfd523aa19dd1"
+   },
+   "edgeslot-ci-throwaway.pub": {
+    "bytes": 122,
+    "sha256": "f2a5e3dfc6fd89c0a9d6b94cba34596aaede8921213db9fc20401963ecba64d8"
+   },
+   "edgeslot-fleet-0.1.0.slot": {
+    "bytes": 8730112,
+    "sha256": "f292c645ff4145c765f5338cb6486c5f25cc7692309294e51f6d36101fa323a3"
+   },
+   "edgeslotd-0.1.0-aarch64": {
+    "bytes": 1080792,
+    "sha256": "d73fe0353fed644b403d3c46a98d6c8d8dd04d840b3b40e015c058feb20edd83"
+   },
+   "edgeslotd-0.1.0-armv7": {
+    "bytes": 1086916,
+    "sha256": "adcb3b82577aeb385a855758f6364af65cc143122dc3b77caaec7e29d6abdb96"
+   },
+   "edgeslotd-0.1.0-x86_64": {
+    "bytes": 1246120,
+    "sha256": "347a3e59c96f0d13fd8b44fd7c631b1ba8a3442849bf263dd6ac404371d299b3"
+   },
+   "edgeslotd-0.1.0.slot": {
+    "bytes": 3418112,
+    "sha256": "144507e83a08e152ed4c8d0c88315899d2a8f58d679f7e86c977b17c195a73e8"
+   },
+   "install_fleet.sh": {
+    "bytes": 8926,
+    "sha256": "cf2fcf9f68c5bc7f3bed797b7206723dc9ad7a132722bfcfeb065abcc780750b"
+   },
+   "meter-0.1.0.slot": {
+    "bytes": 1298944,
+    "sha256": "f27971c171cbfc74394388e5449292caebd5be90cb43e37c7f4df489c0dca38e"
+   },
+   "modbus-sim-0.1.0-aarch64": {
+    "bytes": 410112,
+    "sha256": "233d44131426f09addfe0a1b0d26a7c86e3c73c82b5cae5d5563ee1beb47c23b"
+   },
+   "modbus-sim-0.1.0-armv7": {
+    "bytes": 380068,
+    "sha256": "f5caa30dbe74ee260a8c2d85f2c6ed6903210674375ab892e7cd706cb49986fb"
+   },
+   "modbus-sim-0.1.0-x86_64": {
+    "bytes": 455368,
+    "sha256": "49b5e7d898dc3670b48a2472ab4e1f43fe608e22fb16d9cbd7bb89b77c8c38ee"
+   },
+   "uplink-0.1.0.slot": {
+    "bytes": 1481216,
+    "sha256": "79493aa22b479f16d7077e596edad6814cac94ce4f8902e458bb487d2b6a1705"
+   }
+  }
+ },
+ "passed": true
+}

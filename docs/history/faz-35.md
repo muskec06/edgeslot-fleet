@@ -36,3 +36,11 @@
 - Ölçüm (öykünülmüş, qemu TCG; kart/sunucu sayısı değil): 15/15; kurulum 12,3 s, SIGKILL sonrası geri gelme 9,4 s, cihaz kurulumu 16,7 s, yükseltme 15,3 s; açılış sonrası sunucu RSS 4496 KB; toplam 227,1 s
 - Bulgu: yeni kurulumda da 'yükseltme yedeği' alınıyordu (install_fleet.sh `dist/`'i veri klasörüne önce koyuyor, sunucu klasörü işaretsiz eski veri sanıyordu) → upgrade::state `dist`, `dist.new`, `upgrade-backups` dışında boş klasörü yeni sayar; birim testi + test_install_fleet `no_backup_on_new`
 - Açık/sorun: install.sh --fleet uçtan uca artık VM'de sınanıyor ama check.sh'ta değil (03'te FLEET_BIN ile test_install_sh)
+
+### faz-35/02-gunluk-kaydi-kucultme — tamam (3376db2)
+- Ne var: geçmiş biçim 5 (DATA_FORMAT 2): günlük kaydı cihaz günlerinin yalnız değişimini taşır (her günün en sık değişimi bir kez + farklı değişen cihazlar); kayıt dayandığı anlık görüntünün özetini ve sıra numarasını taşır, iki kez ya da yeni görüntü üstüne uygulanmaz; biçim 4 kayıtları okunur
+- Sonraki adımın kullanacağı: `cargo run -p edgeslot-fleet --release --example device_days` (journal_bytes, same_after_reload)
+- Çalıştır: `cargo test -p edgeslot-fleet --lib history devdays`
+- Ölçüm (x86, 10k cihaz, 35 gün; kartta ölçülmedi): kayıt 310 080 → 2 506 B, yazma 13,6 ms, yeniden yükleme aynı; hedef ≤40 KB
+- Karar: D-224
+- Açık/sorun: scripts/upgrade_check.py açık deponun bölünmeden önceki commit'ine (d0bd3c8) worktree açar, bu depoda yok; check.sh çağırmıyor → 03'te sürüm etiketine bağlanacak

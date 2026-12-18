@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-36/00-surum-0-1-0
-**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-36/01-temiz-makinede-ilk-kurulum
+**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-18-faz-35-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM)
 
@@ -57,7 +57,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-surum-0-1-0](steps/faz-36/00-surum-0-1-0.md) | bekliyor |  |
+| [00-surum-0-1-0](steps/faz-36/00-surum-0-1-0.md) | tamam (yalnız hazırlık, D-227) | (bu commit) |
 | [01-temiz-makinede-ilk-kurulum](steps/faz-36/01-temiz-makinede-ilk-kurulum.md) | bekliyor |  |
 | [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | bekliyor |  |
 | [03-faz36-kapisi](steps/faz-36/03-faz36-kapisi.md) | bekliyor |  |
@@ -67,7 +67,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 ## Kullanıcıdan beklenen
 - İki depo (D-223): bu depo `edgeslot-fleet` gizli (sunucu + süreç belgeleri); açık depo `edgeslot` (Apache-2.0) açık kalabilir. Açık deponun eski geçmişinde filo kodu ve süreç belgeleri durur (yeniden yazılmadı, D-222).
 - Yeni oturumlar bu depoyla açılır, `muskec06/edgeslot` ikinci depo olarak eklenir (docs/CONTINUE.md).
-- Resmî marka sorgusu (TÜRKPATENT/EUIPO/USPTO) ve yayın onayı (Release yap / yalnız hazırla / ertele) sizde. Hostslot ayrı repo ve bağımsız (D-065).
+- Resmî marka sorgusu (TÜRKPATENT/EUIPO/USPTO) sizde. 0.1.0 hazır, yayımlanmadı (kullanıcı: "Yalnız hazırla", D-227); yayın için "Release yap" yeterli: etiketler v0.1.0, iş akışı yapıtları, açık depoda GitHub Release (notu docs/release-notes-0.1.0.md). Hostslot ayrı repo ve bağımsız (D-065).
 - Gizli depoda CI başlamıyor: GitHub "recent account payments have failed or your spending limit needs to be increased" diyor (Settings → Billing & plans). Düzelene kadar bu depoda yalnız yerel check koşuyor. Ücretsiz planda gizli depo için ayda 2000 dakika.
 - Yayın imzası için (yayın kararı verilince): `edgeslotd keygen edgeslot-release` ile anahtar; iki depoda Settings → Secrets and variables → Actions: sır `EDGESLOT_RELEASE_KEY` (.key metni), değişken `EDGESLOT_RELEASE_PUB` (.pub metni). Yoksa release iş akışı geçici anahtarla imzalar ve klasöre UNSIGNED.txt koyar.
 - Kart elde olursa (isteğe bağlı ek kanıt, açık depoda): `bash edgeslot:scripts/board_run.sh faz0|sandbox|soak|docker-karsilastirma`.
@@ -76,6 +76,13 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Yedekte tabloları kilit altında kopyalamak (faz-30/05): kilit 28–132 ms, +236 MB; yerine cihazlar parça parça yazıldı.
 
 ## Devir notları (son 3)
+
+### faz-36/00-surum-0-1-0 — tamam (bu commit)
+- Ne var: iki depoda sürüm 0.1.0 (açık c41e1cf; CHANGELOG "prepared 2026-12-18, not yet released", README durumu), sabit commit c41e1cf, yayın notu taslağı docs/release-notes-0.1.0.md; etiket ve GitHub Release yok (kullanıcı: yalnız hazırla)
+- Sonraki adımın kullanacağı: `bash edgeslot:scripts/release_ci.sh --tag v0.1.0` (sürüm klasörü), `bash scripts/release_fleet_ci.sh --tag v0.1.0`
+- Ölçüm (x86): açık 4 mimari ×2 294 s, 0 fark, 4 slot; filo 3 mimari 804 s, 0 fark, 5 slot; dosyalar ve SHA-256'lar results/2026-12-18-release-0.1.0-prepared.json (geçici anahtar: slot özetleri gerçek anahtarla değişir)
+- Karar: D-227
+- Açık/sorun: sürüm klasöründe install.sh yok (README ayrı indirmeyi söylüyor) → 01'de temiz makinede sınanıp eklenecek
 
 ### faz-35/04-faz35-kapisi — tamam (78eccdd)
 - Ne var: scripts/gate_faz35.py (VM systemd, biçim 5 günlüğü, CI sürüm betiği + iki kurulum testi, iş akışları, yükseltme 0→2 ve 1→2, önceki kapılar); bu deponun check.sh'ı kendi TMPDIR'ı ve eski klasör temizliğiyle; gate_faz28/29 ajan testini burada, lockfile testini sabit açık kaynakta koşar
@@ -90,11 +97,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Ölçüm (x86): açık 4 mimari ×2 derleme 253 s, 0 fark; filo 3 mimari 701 s, 0 fark, 5 slot doğrulandı; yükseltme biçim 0→2 (faz-30) ve 1→2 (faz-34) tamam
 - Karar: D-225
 - Açık/sorun: açık depoda CI 14 Aralık'tan beri kırmızı: test-armv7-qemu `a_plugin_cannot_reach_another_plugins_descriptors` (qemu-user altında fd'ye ulaşıyor; yerelde atlanıyor) → 04'te; iş akışları CI'da hiç koşmadı (gizli depoda ödeme)
-
-### faz-35/02-gunluk-kaydi-kucultme — tamam (3376db2)
-- Ne var: geçmiş biçim 5 (DATA_FORMAT 2): günlük kaydı cihaz günlerinin yalnız değişimini taşır (her günün en sık değişimi bir kez + farklı değişen cihazlar); kayıt dayandığı anlık görüntünün özetini ve sıra numarasını taşır, iki kez ya da yeni görüntü üstüne uygulanmaz; biçim 4 kayıtları okunur
-- Sonraki adımın kullanacağı: `cargo run -p edgeslot-fleet --release --example device_days` (journal_bytes, same_after_reload)
-- Çalıştır: `cargo test -p edgeslot-fleet --lib history devdays`
-- Ölçüm (x86, 10k cihaz, 35 gün; kartta ölçülmedi): kayıt 310 080 → 2 506 B, yazma 13,6 ms, yeniden yükleme aynı; hedef ≤40 KB
-- Karar: D-224
-- Açık/sorun: scripts/upgrade_check.py açık deponun bölünmeden önceki commit'ine (d0bd3c8) worktree açar, bu depoda yok; check.sh çağırmıyor → 03'te sürüm etiketine bağlanacak
