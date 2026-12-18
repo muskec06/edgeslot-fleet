@@ -27,7 +27,10 @@ board yet (see README, Measurements).
   delta updates, a pull update agent.
 - `edgeslot import` and `import-compose`: Docker images and compose files
   as signed packages (native where possible, podman for the rest).
-- `install.sh`: one command per device (systemd, OpenRC, busybox).
+- `install.sh`: one command per device (systemd, OpenRC, busybox), in the
+  release folder.
+- Release key handover: several keys sign packages, indexes and the
+  repository's key list; agents add the new key and revoke the old one.
 
 ### Fleet manager (`edgeslot-fleet`)
 
@@ -56,6 +59,8 @@ board yet (see README, Measurements).
 - The release folder built in CI (`scripts/release_fleet_ci.sh`, the
   `release` workflow): built twice and compared, signatures checked,
   uploaded as an artifact; nothing is published by CI.
+- The server names and serves only keys that are not revoked, and signs
+  its release with two keys during a release key handover.
 - Measured with 10 000 simulated devices on one x86 machine (docs/FLEET.md).
 
 ### Not yet

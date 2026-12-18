@@ -12,14 +12,15 @@
 #   --repro: build a second time in another target folder and compare the
 #   binaries byte for byte; a difference fails (faz-35/03).
 #   The version is the server's crate version and must equal the runtime's.
+#   A second --key also signs the slot (a release key handover, faz-36/02).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-key="" out="dist-fleet" runtime_dist="" repro=0
+key="" out="dist-fleet" runtime_dist="" repro=0 signs=() pubs=()
 targets="x86_64-unknown-linux-musl aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --key) key="$2"; shift 2 ;;
+        --key) [ -n "$key" ] || key="$2"; signs+=(--sign "$2"); pubs+=("${2%.key}.pub"); shift 2 ;;
         --out) out="$2"; shift 2 ;;
         --targets) targets="$2"; shift 2 ;;
         --runtime-dist) runtime_dist="$2"; shift 2 ;;
@@ -74,9 +75,10 @@ for t in $targets; do
     cp "$tdir/$t/release/edgeslotd" "$out/edgeslotd-$version-$a"
     bins+=(--bin "$tdir/$t/release/edgeslot-fleet")
 done
-"$es" pack "$work/fleet" -o "$out/edgeslot-fleet-$version.slot" "${bins[@]}" --sign "$key" >/dev/null
-pub="${key%.key}.pub"
-[ -f "$pub" ] && cp "$pub" "$out/"
+"$es" pack "$work/fleet" -o "$out/edgeslot-fleet-$version.slot" "${bins[@]}" "${signs[@]}" >/dev/null
+for pub in "${pubs[@]}"; do
+    [ -f "$pub" ] && cp "$pub" "$out/"
+done
 cp scripts/install_fleet.sh "$out/install_fleet.sh"
 cp LICENSE "$out/LICENSE-edgeslot-fleet"
 (cd "$out" && rm -f SHA256SUMS && sha256sum -- * >SHA256SUMS)

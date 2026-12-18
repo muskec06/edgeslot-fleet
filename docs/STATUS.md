@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-36/02-imza-anahtari-devri
-**Rapor sayacı:** 2/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-36/03-faz36-kapisi
+**Rapor sayacı:** 3/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-18-faz-35-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM)
 
@@ -59,7 +59,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-surum-0-1-0](steps/faz-36/00-surum-0-1-0.md) | tamam (yalnız hazırlık, D-227) | (f18a0c0) |
 | [01-temiz-makinede-ilk-kurulum](steps/faz-36/01-temiz-makinede-ilk-kurulum.md) | tamam | (4f96507) |
-| [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | bekliyor |  |
+| [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | tamam | (bu commit) |
 | [03-faz36-kapisi](steps/faz-36/03-faz36-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -69,13 +69,20 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Yeni oturumlar bu depoyla açılır, `muskec06/edgeslot` ikinci depo olarak eklenir (docs/CONTINUE.md).
 - Resmî marka sorgusu (TÜRKPATENT/EUIPO/USPTO) sizde. 0.1.0 hazır, yayımlanmadı (kullanıcı: "Yalnız hazırla", D-227); yayın için "Release yap" yeterli: etiketler v0.1.0, iş akışı yapıtları, açık depoda GitHub Release (notu docs/release-notes-0.1.0.md). Hostslot ayrı repo ve bağımsız (D-065).
 - Gizli depoda CI başlamıyor: GitHub "recent account payments have failed or your spending limit needs to be increased" diyor (Settings → Billing & plans). Düzelene kadar bu depoda yalnız yerel check koşuyor. Ücretsiz planda gizli depo için ayda 2000 dakika.
-- Yayın imzası için (yayın kararı verilince): `edgeslotd keygen edgeslot-release` ile anahtar; iki depoda Settings → Secrets and variables → Actions: sır `EDGESLOT_RELEASE_KEY` (.key metni), değişken `EDGESLOT_RELEASE_PUB` (.pub metni). Yoksa release iş akışı geçici anahtarla imzalar ve klasöre UNSIGNED.txt koyar.
+- Yayın imzası için (yayın kararı verilince): `edgeslotd keygen edgeslot-release` ile anahtar; iki depoda Settings → Secrets and variables → Actions: sır `EDGESLOT_RELEASE_KEY` (.key metni), değişken `EDGESLOT_RELEASE_PUB` (.pub metni). Yoksa release iş akışı geçici anahtarla imzalar ve klasöre UNSIGNED.txt koyar. Anahtar devri gerekirse (sızma ya da planlı): edgeslot:docs/SECURITY.md "Release keys"; geçişte ek sır `EDGESLOT_RELEASE_NEXT_KEY` + değişken `EDGESLOT_RELEASE_NEXT_PUB`.
 - Kart elde olursa (isteğe bağlı ek kanıt, açık depoda): `bash edgeslot:scripts/board_run.sh faz0|sandbox|soak|docker-karsilastirma`.
 
 ## Denenip alınmayanlar (en fazla 5 satır; eskiler history'ye)
 - Yedekte tabloları kilit altında kopyalamak (faz-30/05): kilit 28–132 ms, +236 MB; yerine cihazlar parça parça yazıldı.
 
 ## Devir notları (son 3)
+
+### faz-36/02-imza-anahtari-devri — tamam (bu commit)
+- Ne var (açık a1e4335): `Signer` birden çok anahtar taşır (paket/indeks/anahtar listesi her anahtar için bir satır; `--sign` tekrar); güven klasöründe `revoked` dosyası (geri çekilen anahtar hiçbir .pub ile dönmez); `edgeslot repo keys` imzalı birikimli anahtar listesi (`keys`/`keys.sig`, serial); ajan her turda indeksten önce uygular, raporda `trusted_keys`; release.sh iki `--key`, release_ci.sh `EDGESLOT_RELEASE_NEXT_KEY/PUB`
+- Burada: dist.rs fleet.env ve /dist/keys geri çekilen anahtarı adlandırmaz/sunmaz; release_fleet.sh iki `--key`, release_fleet_ci.sh `--next-key` + aynı sırlar; SECURITY.md (iki depo) saklama ve devir adımları
+- Ölçüm (x86): edgeslot:scripts/key_handover_check.py gerçek ikililerle 3 cihaz (biri 1. adımda yok) 6/6, açık check.sh'ta; filo sürümü iki anahtarla 160 s, 5 slot her anahtarla ayrı doğrulandı → results/2026-12-18-key-handover.json
+- Karar: D-229
+- Açık/sorun: OCI depolarında anahtar listesi yok; anahtar sızarsa devri yapmamış cihazlar açık kalır (belgede); HSM kapsam dışı
 
 ### faz-36/01-temiz-makinede-ilk-kurulum — tamam (4f96507)
 - Ne var: scripts/vm_first_user.py: Debian 12 VM'de sudo'lu kullanıcı, belgelerdeki `<!-- vm-check NAME -->` bloklarını dosyadan alıp koşar (yalnız RELEASE/FLEET/REPO/TOKEN/SERVER_KEY satırları değişir): edgeslot:README.md install + example, FLEET.md fleet-server + fleet-device
@@ -90,11 +97,4 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Ölçüm (x86): açık 4 mimari ×2 294 s, 0 fark, 4 slot; filo 3 mimari 804 s, 0 fark, 5 slot; dosyalar ve SHA-256'lar results/2026-12-18-release-0.1.0-prepared.json (geçici anahtar: slot özetleri gerçek anahtarla değişir)
 - Karar: D-227
 - Açık/sorun: sürüm klasöründe install.sh yok (README ayrı indirmeyi söylüyor) → 01'de temiz makinede sınanıp eklenecek
-
-### faz-35/04-faz35-kapisi — tamam (78eccdd)
-- Ne var: scripts/gate_faz35.py (VM systemd, biçim 5 günlüğü, CI sürüm betiği + iki kurulum testi, iş akışları, yükseltme 0→2 ve 1→2, önceki kapılar); bu deponun check.sh'ı kendi TMPDIR'ı ve eski klasör temizliğiyle; gate_faz28/29 ajan testini burada, lockfile testini sabit açık kaynakta koşar
-- Açık depo (027fafa): qemu altında kök olmadan eklentiler tek kullanıcı ve kısıtsız → o durumda descriptor testi atlanır; after_timeout testi start_all'dan önce ölçer → açık CI yeşil
-- Ölçüm (x86): kapı 41/41 (tmp, bulk28, lock, backup yeniden koştu; nedenler results/2026-12-18-gate-faz35.json `rerun`); yedekte en uzun nabız 48,6 ms (ilk 72,7, sessiz 50,9)
-- Karar: D-226 (devam; Faz 36; yayın kullanıcıda)
-- Açık/sorun: yedek nabzı sınırda; gizli depoda CI ödeme yüzünden yok
 

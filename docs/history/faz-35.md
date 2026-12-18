@@ -51,3 +51,10 @@
 - Ölçüm (x86): açık 4 mimari ×2 derleme 253 s, 0 fark; filo 3 mimari 701 s, 0 fark, 5 slot doğrulandı; yükseltme biçim 0→2 (faz-30) ve 1→2 (faz-34) tamam
 - Karar: D-225
 - Açık/sorun: açık depoda CI 14 Aralık'tan beri kırmızı: test-armv7-qemu `a_plugin_cannot_reach_another_plugins_descriptors` (qemu-user altında fd'ye ulaşıyor; yerelde atlanıyor) → 04'te; iş akışları CI'da hiç koşmadı (gizli depoda ödeme)
+
+### faz-35/04-faz35-kapisi — tamam (78eccdd)
+- Ne var: scripts/gate_faz35.py (VM systemd, biçim 5 günlüğü, CI sürüm betiği + iki kurulum testi, iş akışları, yükseltme 0→2 ve 1→2, önceki kapılar); bu deponun check.sh'ı kendi TMPDIR'ı ve eski klasör temizliğiyle; gate_faz28/29 ajan testini burada, lockfile testini sabit açık kaynakta koşar
+- Açık depo (027fafa): qemu altında kök olmadan eklentiler tek kullanıcı ve kısıtsız → o durumda descriptor testi atlanır; after_timeout testi start_all'dan önce ölçer → açık CI yeşil
+- Ölçüm (x86): kapı 41/41 (tmp, bulk28, lock, backup yeniden koştu; nedenler results/2026-12-18-gate-faz35.json `rerun`); yedekte en uzun nabız 48,6 ms (ilk 72,7, sessiz 50,9)
+- Karar: D-226 (devam; Faz 36; yayın kullanıcıda)
+- Açık/sorun: yedek nabzı sınırda; gizli depoda CI ödeme yüzünden yok

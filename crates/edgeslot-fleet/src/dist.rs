@@ -42,13 +42,18 @@ fn env_value(v: &str) -> Option<&str> {
     .then_some(v)
 }
 
+/// The `.pub` files of the trust folder devices should trust: not one
+/// whose key the folder's `revoked` file lists (a release key handover,
+/// faz-36/02), nor one that is not a key.
 fn keys(dir: &Path) -> Vec<String> {
+    let revoked = edgeslotd::sign::revoked_in(dir).unwrap_or_default();
     let mut v: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| n.ends_with(".pub") && safe_file(n))
+        .filter(|n| edgeslotd::sign::load_public(&dir.join(n)).is_ok_and(|k| !revoked.contains(&k)))
         .collect();
     v.sort();
     v
@@ -74,7 +79,7 @@ impl Dist {
         let (dir, name) = match path {
             ["fleet.env"] => return Response::new(200, "text/plain; charset=utf-8", self.env()),
             ["keys", name] => match &self.trust {
-                Some(t) if name.ends_with(".pub") => (t.as_path(), *name),
+                Some(t) if keys(t).iter().any(|k| k == name) => (t.as_path(), *name),
                 _ => return Response::error(404, "not_found", "no such file"),
             },
             [name] => (self.dir.as_path(), *name),
@@ -116,7 +121,11 @@ mod tests {
         std::fs::create_dir_all(d.join("rel")).unwrap();
         std::fs::create_dir_all(d.join("trust")).unwrap();
         std::fs::write(d.join("rel/SHA256SUMS"), "x\n").unwrap();
-        std::fs::write(d.join("trust/repo.pub"), "key\n").unwrap();
+        let key = |n: u8| {
+            let pk = edgeslotd::sign::Signer::from_seed([n; 32]).public();
+            edgeslotd::sign::public_file_text(&pk, "")
+        };
+        std::fs::write(d.join("trust/repo.pub"), key(1)).unwrap();
         std::fs::write(d.join("secret"), "no\n").unwrap();
         let dist = Dist {
             dir: d.join("rel"),
@@ -129,7 +138,7 @@ mod tests {
             "# edgeslot fleet: what install.sh --fleet needs\nrepo=https://repo.example/edge/\nchannel=stable\nkey=repo.pub\n"
         );
         assert_eq!(dist.file(&["SHA256SUMS"]).body, b"x\n");
-        assert_eq!(dist.file(&["keys", "repo.pub"]).body, b"key\n");
+        assert_eq!(dist.file(&["keys", "repo.pub"]).body, key(1).as_bytes());
         assert_eq!(dist.file(&["..", "secret"]).status, 404);
         assert_eq!(dist.file(&[".."]).status, 404);
         assert_eq!(dist.file(&["keys", "SHA256SUMS"]).status, 404);
@@ -139,6 +148,21 @@ mod tests {
         };
         assert!(!evil.env().contains("repo="));
         assert!(INSTALL_SH.starts_with("#!/bin/sh"));
+        // A revoked key (release key handover) and a file that is no key
+        // are neither named in fleet.env nor served.
+        std::fs::write(d.join("trust/old.pub"), key(2)).unwrap();
+        std::fs::write(d.join("trust/junk.pub"), "key\n").unwrap();
+        assert!(dist.env().contains("key=old.pub"));
+        let old = edgeslotd::sign::Signer::from_seed([2; 32]).public();
+        std::fs::write(
+            d.join("trust/revoked"),
+            format!("{}\n", edgeslotd::sign::public_hex(&old)),
+        )
+        .unwrap();
+        assert!(dist.env().ends_with("key=repo.pub\n"), "{}", dist.env());
+        assert_eq!(dist.file(&["keys", "old.pub"]).status, 404);
+        assert_eq!(dist.file(&["keys", "junk.pub"]).status, 404);
+        assert_eq!(dist.file(&["keys", "repo.pub"]).status, 200);
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

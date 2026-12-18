@@ -121,7 +121,8 @@ edgeslot-fleet serve ... --repo https://repo.example/edge/ --trust /etc/edgeslot
 It then serves, without sign-in, `GET /install.sh` (edgeslot:scripts/install.sh, pinned copy in crates/edgeslot-fleet/dist/),
 `GET /dist/<file>`, `GET /dist/keys/<name>.pub` (the `--trust` keys) and
 `GET /dist/fleet.env` (`repo=`, `channel=`, `key=` lines; `--dist-repo`
-when devices reach the repository under another address). The Enrollment
+when devices reach the repository under another address; keys listed in
+the trust folder's `revoked` file are neither named nor served, faz-36/02). The Enrollment
 page then shows one command per token:
 
 <!-- vm-check fleet-device -->

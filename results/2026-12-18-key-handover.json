@@ -1,0 +1,30 @@
+{
+  "step": "faz-36/02-imza-anahtari-devri",
+  "machine": "x86_64 container, real binaries, one HTTP repository; board: ölçülmedi",
+  "devices": 3,
+  "checks": {
+    "0_all_run_1.0.0_with_the_old_key": true,
+    "1_package_signed_by_both": true,
+    "1_d1_d2_trust_both_and_run_1.1.0": true,
+    "2_all_three_trust_only_the_new_key_and_run_1.2.0": true,
+    "2_d3_away_for_step_1_caught_up": true,
+    "3_old_key_package_refused_everywhere": true
+  },
+  "passed": true,
+  "agent_messages": [
+    "d1: agent: trusts key bd21fb84f7798209",
+    "d2: agent: trusts key bd21fb84f7798209",
+    "d1: agent: revoked key 729dab99018ccc78",
+    "d2: agent: revoked key 729dab99018ccc78",
+    "d3: agent: trusts key bd21fb84f7798209",
+    "d3: agent: revoked key 729dab99018ccc78"
+  ],
+  "public_commit": "a1e43356bf49597ff1d43b22e81ba13b4d940472",
+  "fleet_release_two_keys": {
+    "command": "scripts/release_fleet_ci.sh --targets x86_64-unknown-linux-musl --no-repro --key a.key --next-key b.key",
+    "slots_verified_with_each_key_alone": 5,
+    "seconds_x86": 160,
+    "pubs_in_folder": 2
+  },
+  "fleet_server": "dist.rs: fleet.env and /dist/keys/ skip revoked keys and files that are no key (unit test dist_serves_release_files_keys_and_a_safe_env)"
+}

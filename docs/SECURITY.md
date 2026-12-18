@@ -70,6 +70,27 @@ and the results of the audits against it.
 - Not done: ES256/EdDSA tokens, SAML, SCIM provisioning, back-channel
   logout; a real provider has not been tried (no account, D-202).
 
+## Release keys (faz-36/02)
+
+The device side (keeping the key, the CI secrets, the repository's key
+list that moves devices to a new key, revocation) is in
+edgeslot:docs/SECURITY.md, "Release keys". The fleet server follows the same
+rules:
+
+- Its trust folder (`/etc/edgeslot-fleet/trusted`, `serve --trust`)
+  honours the folder's `revoked` file: a revoked key is never trusted for
+  releases or the repository, whatever `.pub` file names it.
+- `/dist/fleet.env` names, and `/dist/keys/<name>.pub` serves, only keys
+  that are not revoked (and are keys): a device installed from the server
+  after a handover never trusts the old key.
+- The fleet release (`release_fleet_ci.sh`) is signed like the runtime
+  release; during a handover `EDGESLOT_RELEASE_NEXT_KEY` /
+  `EDGESLOT_RELEASE_NEXT_PUB` sign it too.
+- To hand over on a server: copy the new `.pub` into the trust folder,
+  then (step 3 of the handover) add the old key's hex to its `revoked`
+  file and restart the service; `install_fleet.sh --key new.pub` from a
+  release signed by the new key.
+
 ## Out of scope
 
 - Physical attacks on the board (no board in the cloud session, D-049).
@@ -79,8 +100,7 @@ and the results of the audits against it.
   that access.
 - A fleet server operator downgrading a plugin to an older *signed*
   version: rollouts to an older version are a feature (rollback); a key
-  that signed a vulnerable version should be removed from the trust
-  folder.
+  that signed a vulnerable version should be revoked (Release keys).
 
 ## Audit faz-22/06 (2026-12-09, x86_64 cloud container)
 
