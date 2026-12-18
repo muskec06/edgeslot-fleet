@@ -58,7 +58,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00-surum-0-1-0](steps/faz-36/00-surum-0-1-0.md) | tamam (yalnız hazırlık, D-227) | (f18a0c0) |
-| [01-temiz-makinede-ilk-kurulum](steps/faz-36/01-temiz-makinede-ilk-kurulum.md) | tamam | (bu commit) |
+| [01-temiz-makinede-ilk-kurulum](steps/faz-36/01-temiz-makinede-ilk-kurulum.md) | tamam | (4f96507) |
 | [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | bekliyor |  |
 | [03-faz36-kapisi](steps/faz-36/03-faz36-kapisi.md) | bekliyor |  |
 
@@ -77,7 +77,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-36/01-temiz-makinede-ilk-kurulum — tamam (bu commit)
+### faz-36/01-temiz-makinede-ilk-kurulum — tamam (4f96507)
 - Ne var: scripts/vm_first_user.py: Debian 12 VM'de sudo'lu kullanıcı, belgelerdeki `<!-- vm-check NAME -->` bloklarını dosyadan alıp koşar (yalnız RELEASE/FLEET/REPO/TOKEN/SERVER_KEY satırları değişir): edgeslot:README.md install + example, FLEET.md fleet-server + fleet-device
 - Bulunan açıklar düzeldi: sürüm klasöründe install.sh yoktu (açık 83ef784: release.sh artık koyar; sabit commit bu); FLEET.md sunucu kurulumunda `--repo` yoktu (cihaz kurulumu duruyordu); README'de sürüm URL'sinden kurulum ve okumaları görme yolu yoktu
 - Ölçüm (öykünülmüş, TCG; kart ölçülmedi): 13/13; kurulum 12,7 s, örnek 3 okuma 16,1 s, sunucu 22,7 s, cihaz kaydı 18,5 s; VM toplam 116 s → results/2026-12-18-vm-first-user.json
