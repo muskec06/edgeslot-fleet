@@ -45,3 +45,10 @@
 - Çalıştır: `python3 scripts/doc_check.py README.md`
 - Ölçüm (x86): 2 blok geçer; 62 betik + 74 API referansı geçerli; sahte yol yakalanır
 - Karar: D-219 (ilk yayın 0.1.0)
+
+### faz-34/05-faz34-kapisi — tamam (00b2507)
+- Ne var: scripts/gate_faz34.py (`check_install_fleet`, `check_upgrade`, `check_scope_scan`, `check_panel_xss`, `check_docs` + Faz 33..24), faz sonu raporu, Faz 35 adımları; gate_faz27 `check_tmp` claude-* dosyalarını saymaz
+- Sonraki adımın kullanacağı: gate_faz34 kontrolleri (gate_faz35 içe aktarır)
+- Çalıştır: `python3 scripts/gate_faz34.py --out results/<tarih>-gate-faz34.json`
+- Ölçüm (x86): 38/38 (tmp yeniden koşuldu); yedekte en uzun nabız 39,2 ms; birim 120/113/90; musl 3,15 MB
+- Karar: D-220 (devam; yayın ertelendi — lisans ve ad yanıtsız)

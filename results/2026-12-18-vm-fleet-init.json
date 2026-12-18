@@ -1,0 +1,55 @@
+{
+  "step": "faz-35/01-systemd-ile-sunucu",
+  "distro": "Debian 12 (systemd)",
+  "machine": "qemu-system-x86_64 TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
+  "kernel": "6.1.0-50-amd64",
+  "commit": "52b759bd70e1",
+  "seconds": {
+    "to_first_boot_script": 25.0,
+    "total": 227.1
+  },
+  "emulated_ms": {
+    "install": 12310,
+    "restart": 9430,
+    "device": 16710,
+    "upgrade": 15350
+  },
+  "rss_kb_server_after_reboot": "4496",
+  "upgrade_backups": [
+    "1797578627-from-format-0.esfb"
+  ],
+  "checks": {
+    "pid1_is_systemd": true,
+    "install_ok": true,
+    "first_token_once": true,
+    "service_running_after_install": true,
+    "system_user_and_private_data": true,
+    "service_after_reboot": true,
+    "panel_healthz_info_answer": true,
+    "systemd_restarts_after_sigkill": true,
+    "device_installs_from_server": true,
+    "device_enrolled_and_running": true,
+    "upgrade_keeps_data_and_token": true,
+    "upgrade_backs_up_unmarked_folder": true,
+    "upgrade_keeps_unit_settings": true,
+    "uninstall_purge_clean": true,
+    "done": true
+  },
+  "passed": true,
+  "console": [
+    "@@ boot1 pid1=systemd kernel=6.1.0-50-amd64",
+    "@@ install rc=0 ms=12310 tokens=1",
+    "@@ service1 active enabled user=yes mode=700",
+    "@@ boot2 uptime=112.41",
+    "@@ service2 active enabled",
+    "@@ answers healthz=yes panel=yes info=yes commit=52b759bd70e1",
+    "@@ rss server=4496",
+    "@@ restart old=329 new=538 active ms=9430 healthz=yes",
+    "@@ device rc=0 ms=16710",
+    "@@ devicestate edgeslotd=active agent=active meter=yes listed=yes",
+    "@@ upgrade rc=0 ms=15350 tokens=0 active backups=1797578627-from-format-0.esfb, marked=yes token=yes device=yes repo=1",
+    "@@ uninstall rc=0",
+    "@@ after inactive lib=gone unit=gone bin=gone user=gone server=gone",
+    "@@ DONE"
+  ]
+}

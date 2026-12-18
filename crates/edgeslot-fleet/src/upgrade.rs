@@ -63,8 +63,14 @@ pub fn state(dir: &Path) -> Result<State, String> {
             })
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // install_fleet.sh puts the release files in `dist/` before the
+            // server first opens the folder (faz-35/01): they and earlier
+            // backups are not server data, so such a folder is new.
             let empty = match fs::read_dir(dir) {
-                Ok(mut it) => it.next().is_none(),
+                Ok(it) => it.filter_map(Result::ok).all(|e| {
+                    let n = e.file_name();
+                    n == "dist" || n == "dist.new" || n == BACKUPS
+                }),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
                 Err(e) => return Err(format!("{}: {e}", dir.display())),
             };
@@ -116,6 +122,10 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         assert_eq!(state(&d), Ok(State::New));
         fs::create_dir_all(&d).unwrap();
+        assert_eq!(state(&d), Ok(State::New));
+        // Release files from install_fleet.sh are not server data.
+        fs::create_dir_all(d.join("dist")).unwrap();
+        fs::write(d.join("dist").join("SHA256SUMS"), b"s").unwrap();
         assert_eq!(state(&d), Ok(State::New));
         fs::write(d.join("server.key"), b"k").unwrap();
         assert_eq!(state(&d), Ok(State::Older(0)));

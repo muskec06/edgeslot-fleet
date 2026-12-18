@@ -54,6 +54,11 @@ is given again). `--uninstall` keeps the data; `--uninstall --purge`
 removes it. `--prefix <dir>` installs under another root without users or
 services (scripts/test_install_fleet.sh runs in `bash scripts/check.sh`).
 `edgeslot-fleet --version` and `/info` name the release's commit.
+Under a real systemd (Debian 12 VM, scripts/vm_fleet_init.py, faz-35/01):
+the service starts, survives a reboot, comes back after SIGKILL
+(`Restart=always`), serves a device's one-command install in the same
+machine, upgrades with a backup of an unmarked folder and is removed by
+`--uninstall --purge` with its user.
 
 ### Upgrading
 

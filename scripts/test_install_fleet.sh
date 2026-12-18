@@ -32,6 +32,8 @@ check install "[ $rc = 0 ] && [ -x '$bin' ] && '$bin' --version | grep -q '^edge
 check first_token "[ \"\$(grep -c '^first admin token (shown once; keep it): esf_' '$t/install.log')\" = 1 ]"
 tok=$(sed -n 's/^first admin token (shown once; keep it): //p' "$t/install.log")
 check data_private "[ \"\$(stat -c %a '$lib')\" = 700 ]"
+# The release files in dist/ are not old data: no upgrade backup (faz-35/01).
+check no_backup_on_new "[ ! -e '$lib/upgrade-backups' ]"
 check dist_copied "(cd '$lib/dist' && sha256sum -c --quiet SHA256SUMS) && [ -f '$lib/dist/install_fleet.sh' ]"
 check unit "grep -q '^ExecStart=/usr/local/bin/edgeslot-fleet serve --listen 127.0.0.1:8640 --data /var/lib/edgeslot-fleet --dist /var/lib/edgeslot-fleet/dist --public-url https://fleet.example\$' '$unit' && grep -qx 'User=edgeslot-fleet' '$unit'"
 check release_key "[ -f '$P/etc/edgeslot-fleet/trusted/release.pub' ]"
