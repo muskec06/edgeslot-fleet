@@ -58,7 +58,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00a-filo-depo-hazirlik](steps/faz-35/00a-filo-depo-hazirlik.md) | tamam | (9f6c42c) |
 | [00b-filo-depo-tasima](steps/faz-35/00b-filo-depo-tasima.md) | tamam | (de80fa6) |
-| [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | tamam | (bu commit) |
+| [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | tamam | (cb4e815) |
 | [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | bekliyor |  |
 | [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | bekliyor |  |
 | [04-faz35-kapisi](steps/faz-35/04-faz35-kapisi.md) | bekliyor |  |
@@ -77,7 +77,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-35/01-systemd-ile-sunucu — tamam (bu commit)
+### faz-35/01-systemd-ile-sunucu — tamam (cb4e815)
 - Ne var: scripts/vm_fleet_init.py (açık deponun vm_init.py yardımcıları; Debian 12 VM, iki açılış: install_fleet → yeniden başlatma → SIGKILL → aynı VM'de `curl …/install.sh | sh -s -- --fleet` cihaz kurulumu → işaretsiz klasörle yükseltme → `--uninstall --purge`), FLEET.md notu
 - Sonraki adımın kullanacağı: `python3 scripts/vm_fleet_init.py --out <json>` (gate_faz35 çağırır; root + debootstrap gerekir)
 - Çalıştır: `python3 scripts/vm_fleet_init.py --out results/<tarih>-vm-fleet-init.json`
