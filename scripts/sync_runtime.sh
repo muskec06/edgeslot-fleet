@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 toml=crates/edgeslot-fleet/Cargo.toml
 url=$(sed -n 's/^edgeslotd = { git = "\([^"]*\)".*/\1/p' "$toml")
 cur=$(sed -n 's/^edgeslotd = { git = "[^"]*", rev = "\([0-9a-f]*\)".*/\1/p' "$toml")
-[ -n "$url" ] && [ -n "$cur" ] || { echo "sync_runtime: no git pin in $toml" >&2; exit 1; }
+if [ -z "$url" ] || [ -z "$cur" ]; then echo "sync_runtime: no git pin in $toml" >&2; exit 1; fi
 rev=${1:?usage: sync_runtime.sh <commit>|--verify}
 want=$cur
 [ "$rev" = --verify ] || want=$rev

@@ -1,0 +1,29 @@
+name: check
+
+# On every push: the server against its pinned runtime commit.
+# Nightly: the same check with the pin moved to the public repository's
+# main, so an agent or protocol change there shows up before the pin moves.
+on:
+  push:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: aarch64-unknown-linux-musl, armv7-unknown-linux-musleabihf, x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Pin the runtime to the public main (nightly only)
+        if: github.event_name != 'push'
+        run: bash scripts/sync_runtime.sh "$(git ls-remote https://github.com/muskec06/edgeslot refs/heads/main | cut -f1)"
+      - name: Check
+        run: bash scripts/check.sh
+      - name: Show the log on failure
+        if: failure()
+        run: tail -n 200 /tmp/edgeslot-fleet-check.log

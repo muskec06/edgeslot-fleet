@@ -48,7 +48,7 @@ start
 commit=$("$bin" --version | sed -n 's/.*(commit \(.*\))$/\1/p')
 check serves "curl -fsS '$url/healthz' >/dev/null && curl -fsS '$url/' | grep -qi '<html'"
 check info_commit "curl -fsS -H 'Authorization: Bearer $tok' '$url/api/v1/info' | grep -q '\"commit\":\"$commit\"'"
-check serves_release "curl -fsS '$url/dist/SHA256SUMS' | grep -q 'edgeslotd-.*\\.slot\$' && curl -fsS '$url/install.sh' | head -n 1 | grep -q '^#!/bin/sh'"
+check serves_release "curl -fsS '$url/dist/SHA256SUMS' | grep -q 'edgeslot-fleet-.*\\.slot\$' && curl -fsS '$url/install.sh' | head -n 1 | grep -q '^#!/bin/sh'"
 stop
 
 # Again: an upgrade in place keeps the data and the token, prints none.

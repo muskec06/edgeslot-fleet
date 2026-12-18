@@ -31,7 +31,7 @@ docs/SECURITY.md for the threat model.
 
 ### Installing the server
 
-From the release files (scripts/release.sh output; faz-34/01):
+From the release files (scripts/release_fleet.sh output, with the runtime release of edgeslot:scripts/release.sh merged in; faz-34/01):
 
 ```
 sudo sh install_fleet.sh --from https://releases.example/edgeslot/0.0.1 --key release.pub \
@@ -79,7 +79,7 @@ the devices trust for configuration.
 
 ## Installing a device
 
-Start the server with the release files (scripts/release.sh output) and
+Start the server with the release files (scripts/release_fleet.sh output) and
 the repository its devices pull from:
 
 ```
@@ -87,7 +87,7 @@ edgeslot-fleet serve ... --repo https://repo.example/edge/ --trust /etc/edgeslot
     --dist /var/lib/edgeslot-fleet/dist [--dist-repo URL] [--dist-channel stable]
 ```
 
-It then serves, without sign-in, `GET /install.sh` (scripts/install.sh),
+It then serves, without sign-in, `GET /install.sh` (edgeslot:scripts/install.sh, pinned copy in crates/edgeslot-fleet/dist/),
 `GET /dist/<file>`, `GET /dist/keys/<name>.pub` (the `--trust` keys) and
 `GET /dist/fleet.env` (`repo=`, `channel=`, `key=` lines; `--dist-repo`
 when devices reach the repository under another address). The Enrollment
