@@ -33,10 +33,23 @@ docs/SECURITY.md for the threat model.
 
 From the release files (scripts/release_fleet.sh output, with the runtime release of edgeslot:scripts/release.sh merged in; faz-34/01):
 
+<!-- vm-check fleet-server -->
+```sh
+RELEASE=https://releases.example/edgeslot-fleet/0.1.0
+FLEET=https://fleet.example
+REPO=https://repo.example/edge/
+curl -fsSLO "$RELEASE/install_fleet.sh"
+curl -fsSLO "$RELEASE/edgeslot-release.pub"
+sudo sh install_fleet.sh --from "$RELEASE" --key edgeslot-release.pub \
+    --public-url "$FLEET" --repo "$REPO" --repo-key repo.pub
 ```
-sudo sh install_fleet.sh --from https://releases.example/edgeslot/0.1.0 --key release.pub \
-    --public-url https://fleet.example
-```
+
+`$REPO` is the package repository the devices pull from (edgeslot:docs/REPO.md) and
+`repo.pub` the key its packages are signed with (not needed when that is
+the release key); a device cannot be installed from a server started
+without `--repo` (install.sh stops with "the fleet server names no package
+repository"). The first admin token is printed once: sign in to the panel
+with it.
 
 It checks `edgeslotd` and `edgeslot-fleet-<version>.slot` against
 `SHA256SUMS`, then has that `edgeslotd` check the slot's signature
@@ -111,11 +124,21 @@ It then serves, without sign-in, `GET /install.sh` (edgeslot:scripts/install.sh,
 when devices reach the repository under another address). The Enrollment
 page then shows one command per token:
 
+<!-- vm-check fleet-device -->
+```sh
+FLEET=https://fleet.example
+TOKEN=ese_...
+SERVER_KEY=0123abcd...
+curl -fsSL "$FLEET/install.sh" | sudo sh -s -- \
+  --fleet "$FLEET" --enroll-token "$TOKEN" --server-key "$SERVER_KEY" --name gw-01
 ```
-curl -fsSL https://fleet.example/install.sh | sudo sh -s -- \
-  --fleet https://fleet.example --enroll-token ese_... \
-  --server-key <hex of server.pub> [--name gw-01]
-```
+
+(`TOKEN` and `SERVER_KEY` filled in by the page: the token shown once,
+the hex of the server's `server.pub`.)
+
+The marked blocks of this file and of edgeslot:README.md (Install) run as
+they stand, by an ordinary user with sudo, on a fresh Debian 12 VM:
+scripts/vm_first_user.py changes only their variable lines (faz-36/01).
 
 install.sh picks the architecture, checks every file against SHA256SUMS
 and the runtime slot against the release signature, trusts the

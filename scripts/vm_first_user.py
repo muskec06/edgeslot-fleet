@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""A first user's path on a fresh machine, from the docs only (faz-36/01).
+
+A Debian 12 VM (systemd, an ordinary user with sudo) runs the shell blocks
+the docs mark with `<!-- vm-check NAME -->`, taken from the files rather
+than copied by hand:
+
+  install       edgeslot:README.md   install.sh from a release URL, --with-examples
+  example       edgeslot:README.md   simulator + MQTT broker: three readings arrive
+  fleet-server  docs/FLEET.md        install_fleet.sh from a release URL
+  fleet-device  docs/FLEET.md        a device joins with the panel's command
+
+Only the variable lines of a block are changed (RELEASE=, FLEET=, REPO=,
+TOKEN=, SERVER_KEY=): the release URLs point at release folders the host
+builds and serves (release.sh and release_fleet.sh with a throwaway key
+named edgeslot-release), the fleet server is the one installed in the same
+VM, and the enrollment token and server key come from the API call behind
+the panel's Enrollment page. Between the standalone install and the fleet
+part the VM runs `install.sh --uninstall --purge`.
+
+The VM has no internet: the packages the blocks install with apt
+(mosquitto, mosquitto-clients) are in the root file system already, so
+`apt-get install` only finds them installed. The VM is x86_64 (qemu TCG,
+no KVM): timings are emulated, not board numbers.
+
+Usage: python3 scripts/vm_first_user.py [--out results/<file>.json] [--keep]
+Needs: root, qemu-system-x86_64, mke2fs, debootstrap and deb.debian.org (the
+first run builds and caches a root file system).
+"""
+import argparse
+import functools
+import glob
+import http.server
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PUBLIC = os.path.abspath(os.environ.get("EDGESLOT_PUBLIC", os.path.join(ROOT, "..", "edgeslot")))
+sys.path.insert(0, os.path.join(PUBLIC, "scripts"))
+import vm_init as V  # noqa: E402  (public repository: write, link, run, parse, Quiet, UNIT)
+
+TARGET = "x86_64-unknown-linux-musl"
+FLEET = "http://127.0.0.1:8640"
+MARK = re.compile(r"^<!-- vm-check ([a-z-]+) -->$")
+VARS = re.compile(r"^(RELEASE|FLEET|REPO|TOKEN|SERVER_KEY)=")
+BLOCKS = {"install": "README.md", "example": "README.md",
+          "fleet-server": "docs/FLEET.md", "fleet-device": "docs/FLEET.md"}
+
+GUEST = r"""#!/bin/sh
+# Runs once at boot (edgeslot-gate.service) as root; the blocks run as `edge`.
+say() { echo "@@ $*" > /dev/ttyS0; }
+running() { grep -qx "$1" /proc/[0-9]*/comm 2>/dev/null; }
+ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime; }
+log() { sed 's/es[ef]_[0-9a-f]*/es?_.../g; s/^/@@ log: /' "$1" > /dev/ttyS0; }
+block() {  # name, timeout: run /gate/<name>.sh as edge in its home
+    t0=$(ms)
+    timeout "$2" su - edge -c "cd ~ && sh -e /gate/$1.sh" > /gate/$1.log 2>&1
+    rc=$?
+    echo "$rc $(( $(ms) - t0 ))"
+}
+say "boot pid1=$(cat /proc/1/comm) kernel=$(uname -r)"
+useradd -m -s /bin/sh edge
+cp /gate/repo.pub /home/edge/repo.pub && chown edge /home/edge/repo.pub
+i=0; while ! curl -fsS @HOST@/ >/dev/null 2>&1 && [ $i -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
+say "net host=$(curl -fsS @HOST@/ >/dev/null 2>&1 && echo yes || echo no) sudo=$(su - edge -c 'sudo -n true' >/dev/null 2>&1 && echo yes || echo no) mosquitto=$(systemctl is-active mosquitto)"
+
+set -- $(block install 900); say "install rc=$1 ms=$2"; log /gate/install.log
+i=0; while ! { running modbus-reader && running mqtt-bridge; } && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
+say "installed edgeslotd=$(systemctl is-active edgeslotd) enabled=$(systemctl is-enabled edgeslotd) meter=$(running modbus-reader && echo yes || echo no) uplink=$(running mqtt-bridge && echo yes || echo no) sim=$([ -x /usr/local/bin/modbus-sim ] && echo yes || echo no)"
+
+set -- $(block example 300); say "example rc=$1 ms=$2 readings=$(grep -c '^{.*"value"' /gate/example.log)"
+log /gate/example.log
+pkill -x modbus-sim
+
+sh /home/edge/install.sh --uninstall --purge > /gate/uninstall.log 2>&1
+say "uninstall rc=$? edgeslotd=$(systemctl is-active edgeslotd) lib=$([ -e /var/lib/edgeslot ] && echo left || echo gone)"
+
+set -- $(block fleet-server 900); say "server rc=$1 ms=$2 active=$(systemctl is-active edgeslot-fleet) tokens=$(grep -c '^first admin token' /gate/fleet-server.log)"
+log /gate/fleet-server.log
+admin=$(sed -n 's/^first admin token (shown once; keep it): //p' /gate/fleet-server.log)
+i=0; while ! curl -fsS @FLEET@/healthz >/dev/null 2>&1 && [ $i -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
+api() { curl -fsS -H "Authorization: Bearer $admin" -H 'Content-Type: application/json' "$@"; }
+say "panel healthz=$(curl -fsS @FLEET@/healthz >/dev/null && echo yes || echo no) signin=$(api @FLEET@/api/v1/info >/dev/null && echo yes || echo no)"
+
+# What the Enrollment page does when the user adds a token.
+answer=$(api -d '{"name":"first","labels":{}}' @FLEET@/api/v1/enroll-tokens)
+token=$(echo "$answer" | sed -n 's/.*"token":"\(ese_[0-9a-f]*\)".*/\1/p')
+key=$(echo "$answer" | sed -n 's/.*"server_key":"\([0-9a-f]*\)".*/\1/p')
+say "enroll token=$([ -n "$token" ] && echo yes || echo no) server_key=$([ -n "$key" ] && echo yes || echo no)"
+sed -i "s|^TOKEN=.*|TOKEN=$token|; s|^SERVER_KEY=.*|SERVER_KEY=$key|" /gate/fleet-device.sh
+
+set -- $(block fleet-device 900); say "device rc=$1 ms=$2"; log /gate/fleet-device.log
+say "devicestate edgeslotd=$(systemctl is-active edgeslotd) agent=$(systemctl is-active edgeslot-agent) listed=$(api @FLEET@/api/v1/devices | grep -q '"name":"gw-01"' && echo yes || echo no)"
+say "DONE"
+systemctl poweroff
+"""
+
+
+def blocks():
+    """The marked shell blocks: {name: [lines]}; each name exactly once."""
+    out = {}
+    for name, rel in BLOCKS.items():
+        base = PUBLIC if rel == "README.md" else ROOT
+        lines = open(os.path.join(base, rel), encoding="utf-8").read().splitlines()
+        found = []
+        for i, ln in enumerate(lines):
+            m = MARK.match(ln.strip())
+            if m and m.group(1) == name:
+                if not lines[i + 1].startswith("```"):
+                    sys.exit(f"vm_first_user: {rel}: no code block after the {name} mark")
+                end = lines.index("```", i + 2)
+                found.append(lines[i + 2:end])
+        if len(found) != 1:
+            sys.exit(f"vm_first_user: {rel}: {len(found)} blocks marked {name}, want 1")
+        out[name] = found[0]
+    return out
+
+
+def fill(lines, values):
+    """Change the variable lines only; nothing else may point outside the VM."""
+    got = []
+    for ln in lines:
+        m = VARS.match(ln)
+        if m:
+            if m.group(1) not in values:
+                sys.exit(f"vm_first_user: no value for {m.group(1)}")
+            ln = f"{m.group(1)}={values[m.group(1)]}"
+        got.append(ln)
+    text = "\n".join(got) + "\n"
+    for ln in got:
+        if not VARS.match(ln) and re.search(r"https?://", ln):
+            sys.exit(f"vm_first_user: a block line names a URL of its own: {ln}")
+    return text
+
+
+def rootfs():
+    """Debian 12 minbase with systemd, a kernel, sudo and what the blocks install (cached)."""
+    d = os.path.join(tempfile.gettempdir(), "edgeslot-vm-debian-first")
+    base = os.path.join(d, "rootfs")
+    if not glob.glob(os.path.join(base, "boot", "vmlinuz-*")):
+        os.makedirs(d, exist_ok=True)
+        shutil.rmtree(base, ignore_errors=True)  # fixed name under the cache folder
+        print("vm_first_user: building the Debian root file system (debootstrap)", file=sys.stderr)
+        V.run(["debootstrap", "--variant=minbase",
+               "--include=systemd,systemd-sysv,udev,linux-image-amd64,iproute2,ca-certificates,curl,"
+               "passwd,sudo,procps,mosquitto,mosquitto-clients",
+               "bookworm", base, "https://deb.debian.org/debian"])
+    return base
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out")
+    ap.add_argument("--keep", action="store_true")
+    a = ap.parse_args()
+    marked = blocks()
+    V.run(["cargo", "build", "-q", "--release", "-p", "edgeslotd", "-p", "edgeslot-tool",
+           "--bin", "edgeslotd", "--bin", "edgeslot"], cwd=ROOT)
+    V.run(["cargo", "build", "-q", "--release", "--target", TARGET, "-p", "edgeslotd",
+           "--bin", "edgeslot-testee"], cwd=ROOT)
+    es, tool = (os.path.join(ROOT, "target/release", b) for b in ("edgeslotd", "edgeslot"))
+    testee = os.path.join(ROOT, "target", TARGET, "release/edgeslot-testee")
+    base = rootfs()
+    w = tempfile.mkdtemp(prefix="es-vmfirst-")
+    lines, qemu, total, boot_seen = [], None, 0.0, None
+    try:
+        keys = os.path.join(w, "keys")
+        os.makedirs(keys)
+        V.run([es, "keygen", os.path.join(keys, "edgeslot-release")])
+        V.run([es, "keygen", os.path.join(keys, "repo")])
+        key = os.path.join(keys, "edgeslot-release.key")
+        web = os.path.join(w, "web")
+        rel, fleet, repo = (os.path.join(web, n) for n in ("rel", "fleet", "repo"))
+        V.run(["bash", "scripts/release.sh", "--key", key, "--out", rel, "--targets", TARGET], cwd=PUBLIC)
+        V.run(["bash", "scripts/release_fleet.sh", "--key", key, "--out", fleet, "--targets", TARGET,
+               "--runtime-dist", rel], cwd=ROOT)
+        V.run([tool, "repo", "add", repo, V.meter(w, es, testee, os.path.join(keys, "repo.key"), "1.0.0"),
+               "--sign", os.path.join(keys, "repo.key")])
+        srv = http.server.ThreadingHTTPServer(("0.0.0.0", 0), functools.partial(V.Quiet, directory=web))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        host = f"http://10.0.2.2:{srv.server_address[1]}"
+
+        guest = os.path.join(w, "root")
+        V.run(["cp", "-al", base, guest])
+        V.write(guest, "/etc/hostname", "edgeslot-first-vm\n")
+        # As the Debian installer writes it (debootstrap leaves none): `localhost`
+        # is what mosquitto_sub connects to by default.
+        V.write(guest, "/etc/hosts", "127.0.0.1\tlocalhost\n127.0.1.1\tedgeslot-first-vm\n"
+                "::1\tlocalhost ip6-localhost ip6-loopback\n")
+        V.write(guest, "/etc/systemd/network/10-wired.network", "[Match]\nName=en* eth*\n\n[Network]\nDHCP=yes\n")
+        wants = "/etc/systemd/system/multi-user.target.wants"
+        V.link(guest, f"{wants}/systemd-networkd.service", "/lib/systemd/system/systemd-networkd.service")
+        V.link(guest, "/etc/systemd/system/network-online.target.wants/systemd-networkd-wait-online.service",
+               "/lib/systemd/system/systemd-networkd-wait-online.service")
+        V.write(guest, "/etc/systemd/system/edgeslot-gate.service",
+                V.UNIT.replace("scripts/vm_init.py", "scripts/vm_first_user.py"))
+        V.link(guest, f"{wants}/edgeslot-gate.service", "/etc/systemd/system/edgeslot-gate.service")
+        V.write(guest, "/etc/sudoers.d/edge", "edge ALL=(ALL) NOPASSWD: ALL\n", 0o440)
+        V.write(guest, "/gate/guest.sh", GUEST.replace("@HOST@", host).replace("@FLEET@", FLEET), 0o755)
+        values = {"install": {"RELEASE": f"{host}/rel"}, "example": {},
+                  "fleet-server": {"RELEASE": f"{host}/fleet", "FLEET": FLEET, "REPO": f"{host}/repo/"},
+                  "fleet-device": {"FLEET": FLEET, "TOKEN": "", "SERVER_KEY": ""}}
+        for name, body in marked.items():
+            V.write(guest, f"/gate/{name}.sh", fill(body, values[name]), 0o644)
+        shutil.copy(os.path.join(keys, "repo.pub"), os.path.join(guest, "gate", "repo.pub"))
+        img = os.path.join(w, "disk.img")
+        V.run(["mke2fs", "-q", "-t", "ext4", "-d", guest, img, "3G"])
+        kernel = sorted(glob.glob(os.path.join(base, "boot", "vmlinuz-*")))[-1]
+        initrd = sorted(glob.glob(os.path.join(base, "boot", "initrd.img-*")))[-1]
+
+        t0 = time.monotonic()
+        qemu = subprocess.Popen(
+            ["qemu-system-x86_64", "-accel", "tcg,thread=multi", "-cpu", "max", "-smp", "2", "-m", "1024",
+             "-nographic", "-kernel", kernel, "-initrd", initrd,
+             "-append", "root=/dev/vda rw console=ttyS0 quiet",
+             "-drive", f"file={img},format=raw,if=virtio",
+             "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors="replace")
+        for ln in qemu.stdout:
+            ln = ln.strip().replace("\r", "")
+            if "@@ " in ln:
+                ln = ln[ln.index("@@ "):]
+                lines.append(ln)
+                print(ln, file=sys.stderr)
+                if ln.startswith("@@ boot") and boot_seen is None:
+                    boot_seen = time.monotonic() - t0
+            if time.monotonic() - t0 > 3000:
+                print("vm_first_user: timed out", file=sys.stderr)
+                break
+        if qemu.poll() is None:
+            qemu.kill()
+        qemu.wait(60)
+        total = time.monotonic() - t0
+        srv.shutdown()
+    finally:
+        if qemu and qemu.poll() is None:
+            qemu.kill()
+        if a.keep:
+            print(f"vm_first_user: kept {w}", file=sys.stderr)
+        else:
+            shutil.rmtree(w, ignore_errors=True)  # our own mkdtemp folder
+    at = V.parse(lines)
+
+    def g(k, f, d=None):
+        return at.get(k, {}).get(f, d)
+
+    checks = {
+        "pid1_is_systemd": g("boot", "pid1") == "systemd",
+        "user_has_sudo_and_host": g("net", "sudo") == "yes" and g("net", "host") == "yes",
+        "install_block_ok": g("install", "rc") == "0",
+        "runtime_service_running": g("installed", "edgeslotd") == "active" and g("installed", "enabled") == "enabled",
+        "examples_running": all(g("installed", k) == "yes" for k in ("meter", "uplink", "sim")),
+        "example_block_three_readings": g("example", "rc") == "0" and g("example", "readings") == "3",
+        "uninstall_clean": g("uninstall", "rc") == "0" and g("uninstall", "lib") == "gone",
+        "fleet_server_block_ok": g("server", "rc") == "0" and g("server", "active") == "active"
+        and g("server", "tokens") == "1",
+        "panel_answers_admin_token": g("panel", "healthz") == "yes" and g("panel", "signin") == "yes",
+        "enrollment_token_and_key": g("enroll", "token") == "yes" and g("enroll", "server_key") == "yes",
+        "fleet_device_block_ok": g("device", "rc") == "0",
+        "device_enrolled": g("devicestate", "listed") == "yes" and g("devicestate", "edgeslotd") == "active"
+        and g("devicestate", "agent") == "active",
+        "done": "DONE" in at,
+    }
+    res = {"step": "faz-36/01-temiz-makinede-ilk-kurulum",
+           "distro": "Debian 12 (systemd), user `edge` with sudo, no internet in the VM",
+           "machine": "qemu-system-x86_64 TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
+           "kernel": g("boot", "kernel"),
+           "blocks": {n: {"file": f"edgeslot:{BLOCKS[n]}" if BLOCKS[n] == "README.md" else BLOCKS[n],
+                          "lines": len(b)} for n, b in marked.items()},
+           "seconds": {"to_boot_script": round(boot_seen, 1) if boot_seen else None, "total": round(total, 1)},
+           "emulated_ms": {k: int(g(k, "ms", 0) or 0) for k in ("install", "example", "server", "device")},
+           "checks": checks, "passed": all(checks.values()),
+           "console": [ln for ln in lines if not ln.startswith("@@ log:")]}
+    text = json.dumps(res, indent=2, ensure_ascii=False)
+    print(text)
+    if a.out:
+        with open(a.out, "w") as f:
+            f.write(text + "\n")
+    return 0 if res["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

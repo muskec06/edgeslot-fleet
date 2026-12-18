@@ -1,0 +1,75 @@
+{
+  "step": "faz-36/01-temiz-makinede-ilk-kurulum",
+  "distro": "Debian 12 (systemd), user `edge` with sudo, no internet in the VM",
+  "machine": "qemu-system-x86_64 TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
+  "kernel": "6.1.0-50-amd64",
+  "blocks": {
+    "install": {
+      "file": "edgeslot:README.md",
+      "lines": 4
+    },
+    "example": {
+      "file": "edgeslot:README.md",
+      "lines": 3
+    },
+    "fleet-server": {
+      "file": "docs/FLEET.md",
+      "lines": 7
+    },
+    "fleet-device": {
+      "file": "docs/FLEET.md",
+      "lines": 5
+    }
+  },
+  "seconds": {
+    "to_boot_script": 29.0,
+    "total": 116.1
+  },
+  "emulated_ms": {
+    "install": 12700,
+    "example": 16140,
+    "server": 22680,
+    "device": 18520
+  },
+  "checks": {
+    "pid1_is_systemd": true,
+    "user_has_sudo_and_host": true,
+    "install_block_ok": true,
+    "runtime_service_running": true,
+    "examples_running": true,
+    "example_block_three_readings": true,
+    "uninstall_clean": true,
+    "fleet_server_block_ok": true,
+    "panel_answers_admin_token": true,
+    "enrollment_token_and_key": true,
+    "fleet_device_block_ok": true,
+    "device_enrolled": true,
+    "done": true
+  },
+  "passed": true,
+  "console": [
+    "@@ boot pid1=systemd kernel=6.1.0-50-amd64",
+    "@@ net host=yes sudo=yes mosquitto=active",
+    "@@ install rc=0 ms=12700",
+    "@@ installed edgeslotd=active enabled=enabled meter=yes uplink=yes sim=yes",
+    "@@ example rc=0 ms=16140 readings=3",
+    "@@ uninstall rc=0 edgeslotd=inactive lib=gone",
+    "@@ server rc=0 ms=22680 active=active tokens=1",
+    "@@ panel healthz=yes signin=yes",
+    "@@ enroll token=yes server_key=yes",
+    "@@ device rc=0 ms=18520",
+    "@@ devicestate edgeslotd=active agent=active listed=yes",
+    "@@ DONE"
+  ],
+  "gaps_found": [
+    "release folder had no install.sh (the release notes used a raw.githubusercontent URL): edgeslot:scripts/release.sh now copies it",
+    "FLEET.md server install had no --repo: a device install then stops with 'the fleet server names no package repository'; the block now sets REPO and --repo-key",
+    "README had no first-user lines from a release URL with sudo, nor how to see the example's readings: blocks 'install' and 'example' added",
+    "first VM run: example failed (mosquitto_sub: Lookup error) because the debootstrap root had no /etc/hosts; the VM now writes the one the Debian installer writes (not a doc gap)"
+  ],
+  "not_covered": [
+    "a real board (ölçülmedi)",
+    "internet downloads: apt packages preinstalled in the VM, release served from the host",
+    "the panel UI itself: the enrollment token comes from the API call behind the page"
+  ]
+}

@@ -29,22 +29,26 @@ The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install
 
+On a fresh Debian or Raspberry Pi OS machine (the same lines as the README's
+Install section):
+
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/muskec06/edgeslot/v0.1.0/scripts/install.sh
-curl -fsSLO <release URL>/<key>.pub
-sh install.sh --from <release URL> --key <key>.pub --with-examples
+RELEASE=https://github.com/muskec06/edgeslot/releases/download/v0.1.0
+curl -fsSLO "$RELEASE/install.sh"
+curl -fsSLO "$RELEASE/edgeslot-release.pub"
+sudo sh install.sh --from "$RELEASE" --key edgeslot-release.pub --with-examples
 ```
 
-<!-- Açık: sürüm klasöründe install.sh yok (release.sh koymuyor); faz-36/01
-bunu temiz makinede sınayıp klasöre ekleyecek, o zaman ilk satır
-<release URL>/install.sh olur. -->
+<!-- faz-36/01: bu satırlar README'deki "vm-check install" bloğu; temiz
+Debian 12 VM'de çalıştırıldı (vm_first_user.py). install.sh artık sürüm
+klasöründe (release.sh). -->
 
 ## Verify
 
 - `sha256sum -c SHA256SUMS` in the release folder.
-- Every `.slot` is signed; `edgeslotd unpack <file.slot> <dir> --trust <dir with <key>.pub>`
+- Every `.slot` is signed; `edgeslotd unpack <file.slot> <dir> --trust <dir with edgeslot-release.pub>`
   refuses a package that key did not sign.
-- The release key's fingerprint: `<fingerprint of <key>.pub>`.
+- The release key's fingerprint: `<fingerprint of edgeslot-release.pub>`.
 - The binaries are reproducible on one machine: `bash scripts/release_ci.sh`
   builds every architecture twice and compares them byte for byte.
 
