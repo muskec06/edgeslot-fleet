@@ -59,7 +59,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-surum-0-1-0](steps/faz-36/00-surum-0-1-0.md) | tamam (yalnız hazırlık, D-227) | (f18a0c0) |
 | [01-temiz-makinede-ilk-kurulum](steps/faz-36/01-temiz-makinede-ilk-kurulum.md) | tamam | (4f96507) |
-| [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | tamam | (bu commit) |
+| [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | tamam | (debc4b1) |
 | [03-faz36-kapisi](steps/faz-36/03-faz36-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -77,7 +77,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-36/02-imza-anahtari-devri — tamam (bu commit)
+### faz-36/02-imza-anahtari-devri — tamam (debc4b1)
 - Ne var (açık a1e4335): `Signer` birden çok anahtar taşır (paket/indeks/anahtar listesi her anahtar için bir satır; `--sign` tekrar); güven klasöründe `revoked` dosyası (geri çekilen anahtar hiçbir .pub ile dönmez); `edgeslot repo keys` imzalı birikimli anahtar listesi (`keys`/`keys.sig`, serial); ajan her turda indeksten önce uygular, raporda `trusted_keys`; release.sh iki `--key`, release_ci.sh `EDGESLOT_RELEASE_NEXT_KEY/PUB`
 - Burada: dist.rs fleet.env ve /dist/keys geri çekilen anahtarı adlandırmaz/sunmaz; release_fleet.sh iki `--key`, release_fleet_ci.sh `--next-key` + aynı sırlar; SECURITY.md (iki depo) saklama ve devir adımları
 - Ölçüm (x86): edgeslot:scripts/key_handover_check.py gerçek ikililerle 3 cihaz (biri 1. adımda yok) 6/6, açık check.sh'ta; filo sürümü iki anahtarla 160 s, 5 slot her anahtarla ayrı doğrulandı → results/2026-12-18-key-handover.json
