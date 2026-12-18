@@ -22,6 +22,8 @@ jobs:
       - name: Pin the runtime to the public main (nightly only)
         if: github.event_name != 'push'
         run: bash scripts/sync_runtime.sh "$(git ls-remote https://github.com/muskec06/edgeslot refs/heads/main | cut -f1)"
+      - name: PyYAML for the workflow check
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml
       - name: Check
         run: bash scripts/check.sh
       - name: Show the log on failure

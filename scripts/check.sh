@@ -21,25 +21,34 @@ done
 stage install-sh-pin bash scripts/sync_runtime.sh --verify
 # scripts/ paths and FLEET.md API rows name real files and routes (faz-34/04).
 stage doc-refs python3 scripts/doc_check.py --refs-only README.md docs/FLEET.md docs/SECURITY.md
-# Release files for one target with a throwaway key; install_fleet.sh
-# installs, upgrades and removes the server from them (faz-34/01).
+# The release build as CI runs it (scripts/release_fleet_ci.sh, faz-35/03),
+# for one target, built once, with a throwaway key: install_fleet.sh
+# installs, upgrades and removes the server from it (faz-34/01), and the
+# pinned install.sh installs a device from that server with --fleet
+# (the public repository's test_install_sh.sh, FLEET_BIN).
 release_dry() {
-    local d rc es=target/x86_64-unknown-linux-musl/release/edgeslotd
+    local d rc pub
     d=$(mktemp -d)
     rc=0
-    if cargo build -q --release -p edgeslotd --bin edgeslotd --target x86_64-unknown-linux-musl &&
-        mkdir "$d/trusted" && "$es" keygen "$d/trusted/ci" >/dev/null &&
-        bash scripts/release_fleet.sh --key "$d/trusted/ci.key" --out "$d/dist" \
-            --targets x86_64-unknown-linux-musl >/dev/null; then
+    if pub=$(bash scripts/public_src.sh) &&
+        bash scripts/release_fleet_ci.sh --out "$d/dist" --targets x86_64-unknown-linux-musl \
+            --no-repro --public "$pub" >"$d/rel.log" 2>&1; then
         sh scripts/test_install_fleet.sh "$d/dist" >"$d/ifl.log" 2>&1 || { cat "$d/ifl.log"; rc=1; }
+        FLEET_BIN=target/dist-build/x86_64-unknown-linux-musl/release/edgeslot-fleet \
+            sh "$pub/scripts/test_install_sh.sh" "$d/dist" crates/edgeslot-fleet/dist/install.sh \
+            >"$d/ish.log" 2>&1 || { cat "$d/ish.log"; rc=1; }
+        grep -q "^PASS fleet_install" "$d/ish.log" || { echo "install.sh --fleet did not run"; rc=1; }
     else
+        cat "$d/rel.log"
         rc=1
     fi
     rm -r -- "$d"; return $rc
 }
 stage release-dry release_dry
+# Workflows parse, run scripts that exist, and publish nothing (faz-35/03).
+stage workflows python3 scripts/workflow_check.py
 if command -v shellcheck >/dev/null; then
-    stage shellcheck bash -c 'shellcheck -s sh scripts/install_fleet.sh scripts/test_install_fleet.sh && shellcheck scripts/release_fleet.sh scripts/sync_runtime.sh scripts/check.sh'
+    stage shellcheck bash -c 'shellcheck -s sh scripts/install_fleet.sh scripts/test_install_fleet.sh && shellcheck scripts/release_fleet.sh scripts/release_fleet_ci.sh scripts/public_src.sh scripts/sync_runtime.sh scripts/check.sh'
 fi
 stage scope-scan bash -c 'cargo build -q --release -p edgeslot-fleet -p edgeslot-tool && python3 scripts/scope_scan.py >/dev/null'
 if command -v node >/dev/null && node -e 'require("playwright")' 2>/dev/null; then

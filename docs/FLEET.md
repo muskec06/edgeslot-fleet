@@ -74,7 +74,20 @@ it writes anything, naming the version that wrote it: going back means
 restoring that backup with the old binary. Servers from before faz-34/02
 do not read the file, so do not start one on an upgraded folder.
 `python3 scripts/upgrade_check.py` runs the whole path from the phase 30
-server to this one.
+server to this one (built from the public repository's history,
+EDGESLOT_PUBLIC, default ../edgeslot).
+
+Release files in CI (faz-35/03): the `release` workflow (by hand or a
+`v*` tag) runs `bash scripts/release_fleet_ci.sh`: the public runtime
+release at the pinned commit (cargo's checkout of it,
+scripts/public_src.sh) and this server's files, each built twice and
+compared, every slot opened with the public key alone, SHA256SUMS
+checked; the folder is uploaded as the `edgeslot-fleet-dist` artifact and
+no GitHub Release is made. The key: the `EDGESLOT_RELEASE_KEY` secret (the
+`.key` file's text) and the `EDGESLOT_RELEASE_PUB` variable (the `.pub`
+file's text); without them a throwaway key and `UNSIGNED.txt`. check.sh
+runs the same script for x86_64 and installs a server and a device
+(`install.sh --fleet`) from its output.
 
 As a service: packaging/edgeslot-fleet.service (its own user, a state
 directory, systemd hardening) and packaging/Caddyfile.example (Caddy gets
@@ -356,7 +369,14 @@ a new snapshot, which empties the journal, when the journal passes half
 the snapshot (and 1 MB) and when it gets SIGTERM or SIGINT. The next start
 reads the snapshot, then replays the journal up to its first damaged
 record (a write cut short), keeping the history of devices still
-enrolled. A damaged or foreign snapshot is logged ("starting without
+enrolled. Format 5 (faz-35/02, data format 2) journals only what changed
+in the devices' own days: per day the most common change once and the
+devices that changed otherwise; each record names the snapshot it
+follows (the first 8 bytes of its checksum) and its place after it, so
+a record is never applied twice, nor over a newer snapshot after a stop
+between writing the snapshot and emptying the journal (such records are
+skipped and the start line says so). Format 4 records are still read. A
+damaged or foreign snapshot is logged ("starting without
 history") and the server starts empty. A server killed without a signal
 loses at most the last interval. The rings are copied 32 devices at a
 time under the lock and encoded after it is let go (faz-27/01), so a
@@ -566,12 +586,14 @@ longest_outage_min, days}], counted, from, kept_days}`: the 20 devices
 now labelled V with the lowest online share in the month, from each
 device's own last 35 UTC days (seconds counted and online, times it
 went offline, the longest offline run; a run that began before counts
-whole). They are kept in `history.bin` (format 4; formats 1–3 still
-read) and are not part of the frozen copy. A caller scoped to another
+whole). They are kept in `history.bin` (format 4 and later; formats 1–3
+still read) and are not part of the frozen copy. A caller scoped to another
 value gets 404. Cost at 10 000 devices (x86, `cargo run -p
 edgeslot-fleet --release --example device_days`): +3.4 MB memory,
-history.bin +4.4 MB (+34 ms a snapshot), a journal record +310 KB, a
-site's list 1.3 ms (`results/2026-12-14-site-devices.json`). The panel
+history.bin +4.4 MB (+34 ms a snapshot), a journal record +310 KB in
+format 4 and 2.5 KB in format 5 (below), a site's list 1.3 ms
+(`results/2026-12-14-site-devices.json`,
+`results/2026-12-18-journal-device-days.json`). The panel
 opens them under a site's row of the monthly report.
 
 Demo (`--demo --history-by site`, x86): the two backfilled months frozen

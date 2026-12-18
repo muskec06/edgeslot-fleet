@@ -1,0 +1,42 @@
+{
+  "step": "faz-35/03-surum-otomasyonu",
+  "machine": "x86_64 container (x86; board: not measured)",
+  "key": "throwaway CI key (no EDGESLOT_RELEASE_KEY): folders carry UNSIGNED.txt",
+  "public": {
+    "command": "bash edgeslot:scripts/release_ci.sh --tag v0.0.1 (commit bd416bc)",
+    "targets": [
+      "aarch64",
+      "armv7",
+      "x86_64",
+      "i686"
+    ],
+    "wall_s": 253,
+    "repro_differing_binaries": 0,
+    "slots_verified": 4,
+    "wrong_key_refused": true,
+    "sha256sums_ok": true,
+    "files": 27,
+    "bytes": 30941401
+  },
+  "fleet": {
+    "command": "bash scripts/release_fleet_ci.sh --tag v0.0.1 (pin bd416bc)",
+    "targets": [
+      "x86_64",
+      "aarch64",
+      "armv7"
+    ],
+    "wall_s": 701,
+    "note": "includes the public release for the same targets, each built twice",
+    "repro_differing_binaries": {
+      "public": 0,
+      "fleet": 0
+    },
+    "slots_verified": 5,
+    "files": 26,
+    "bytes": 31559327,
+    "edgeslot_fleet_slot_bytes": 8729600
+  },
+  "check_release_dry": "release_fleet_ci.sh x86_64 --no-repro, then test_install_fleet.sh and install.sh --fleet (test_install_sh.sh, FLEET_BIN) in every check.sh",
+  "ci_runs": "not run: CI does not start on the private repository (billing); the public workflow has not been started",
+  "passed": true
+}

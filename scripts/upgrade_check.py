@@ -2,8 +2,10 @@
 """Upgrading a fleet server's data folder (faz-34/02), x86_64 container.
 
 An older edgeslot-fleet (the phase 30 gate's commit by default, built in a
-git worktree) runs the demo with --history-by site, gets a config set and
-an alert rule, and stops. This tree's server then opens the same folder:
+git worktree of the public repository, whose history still holds the server
+from before it moved here: EDGESLOT_PUBLIC, default ../edgeslot) runs the
+demo with --history-by site, gets a config set and an alert rule, and stops.
+This tree's server then opens the same folder:
 
   upgraded       it says it upgraded from format 0 and names its backup,
                  which `admin restore` takes into a new folder
@@ -15,12 +17,13 @@ an alert rule, and stops. This tree's server then opens the same folder:
                  version that wrote it, and nothing in it changes
   admin_refused  `admin token` is refused on it too
 
-Usage: python3 scripts/upgrade_check.py [--old <commit>] [--out results/<date>-upgrade.json]
+Usage: python3 scripts/upgrade_check.py [--old <commit>] [--out results/<date>-upgrade.json] [--step <step>]
 x86 numbers only; board: not measured.
 """
 import argparse
 import hashlib
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -65,18 +68,21 @@ def tree_digest(d):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--old", default="d0bd3c8", help="the older commit (default: phase 30 gate)")
+    ap.add_argument("--old", default="d0bd3c8",
+                    help="the older commit of the public repository (default: phase 30 gate)")
     ap.add_argument("--out")
+    ap.add_argument("--step", default="faz-34/02", help="the step this run is for (in the result)")
     a = ap.parse_args()
     subprocess.run(["cargo", "build", "-q", "--release", "-p", "edgeslot-fleet", "-p", "edgeslot-tool"],
                    cwd=ROOT, check=True)
     new = os.path.join(REL, "edgeslot-fleet")
     w = tempfile.mkdtemp(prefix="es-upgrade-")
     tree = os.path.join(w, "old-tree")
+    pub = os.environ.get("EDGESLOT_PUBLIC", os.path.join(ROOT, "..", "edgeslot"))
     r = {"old_commit": a.old}
     procs = []
     try:
-        subprocess.run(["git", "worktree", "add", "-q", "--detach", tree, a.old], cwd=ROOT, check=True)
+        subprocess.run(["git", "worktree", "add", "-q", "--detach", tree, a.old], cwd=pub, check=True)
         t0 = time.monotonic()
         subprocess.run(["cargo", "build", "-q", "--release", "-p", "edgeslot-fleet"], cwd=tree, check=True,
                        env={**os.environ, "CARGO_TARGET_DIR": os.path.join(ROOT, "target", "upgrade-old")})
@@ -145,9 +151,14 @@ def main():
         for p in procs:
             if p.poll() is None:
                 p.kill()
-        subprocess.run(["git", "worktree", "remove", "--force", tree], cwd=ROOT)
+        subprocess.run(["git", "worktree", "remove", "--force", tree], cwd=pub)
         shutil.rmtree(w, ignore_errors=True)
-    ok = (r.get("old_config") == 201 and r.get("old_rule") == 201 and r.get("old_marker") is False
+    # A server from before faz-34/02 leaves no marker (format 0); a later
+    # one marks its own format, which the new server upgrades from.
+    m = re.search(r"upgraded from format (\d+) to", r.get("upgrade_line") or "")
+    r["old_format"] = int(m.group(1)) if m else None
+    ok = (r.get("old_config") == 201 and r.get("old_rule") == 201
+          and r["old_format"] is not None and r.get("old_marker") is (r["old_format"] > 0)
           and bool(r.get("upgrade_line")) and len(r.get("backups", [])) == 1
           and r.get("marker", {}).get("data_format") == 2 and all(r.get("same", {"x": False}).values())
           and r["counts"]["devices"] > 0 and r["history"][1][0] >= r["history"][0][0] > 0
@@ -157,7 +168,7 @@ def main():
           and "data format 99, written by edgeslot-fleet 9.0.0" in r["newer_refused"][1]
           and r["admin_refused"][0] != 0 and r["admin_refused"][1] and r.get("unchanged") is True)
     r["ok"] = bool(ok)
-    text = json.dumps({"machine": "x86_64 container (x86; board: not measured)", "step": "faz-34/02", **r},
+    text = json.dumps({"machine": "x86_64 container (x86; board: not measured)", "step": a.step, **r},
                       indent=1, ensure_ascii=False)
     print(text)
     if a.out:

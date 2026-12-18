@@ -5,15 +5,17 @@
 # installer, the license and SHA256SUMS over everything.
 #
 # Usage: bash scripts/release_fleet.sh --key <name.key> [--out dist-fleet]
-#            [--targets "t1 t2"] [--runtime-dist <dir>]
+#            [--targets "t1 t2"] [--runtime-dist <dir>] [--repro]
 #   --runtime-dist: the public repository's release folder (scripts/release.sh)
 #   of the same version, merged in so devices install from the server; its
 #   SHA256SUMS is checked first.
+#   --repro: build a second time in another target folder and compare the
+#   binaries byte for byte; a difference fails (faz-35/03).
 #   The version is the server's crate version and must equal the runtime's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-key="" out="dist-fleet" runtime_dist=""
+key="" out="dist-fleet" runtime_dist="" repro=0
 targets="x86_64-unknown-linux-musl aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -21,6 +23,7 @@ while [ $# -gt 0 ]; do
         --out) out="$2"; shift 2 ;;
         --targets) targets="$2"; shift 2 ;;
         --runtime-dist) runtime_dist="$2"; shift 2 ;;
+        --repro) repro=1; shift ;;
         *) echo "release_fleet: unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -42,10 +45,13 @@ EDGESLOT_COMMIT=$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 export EDGESLOT_COMMIT
 export RUSTFLAGS="--remap-path-prefix=$PWD=edgeslot-fleet --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"
 tdir=target/dist-build
-for t in $targets; do
-    CARGO_TARGET_DIR="$tdir" cargo build -q --release --locked --target "$t" \
-        -p edgeslot-fleet -p edgeslotd --bin edgeslot-fleet --bin edgeslotd
-done
+build() {  # build <target-dir>
+    for t in $targets; do
+        CARGO_TARGET_DIR="$1" cargo build -q --release --locked --target "$t" \
+            -p edgeslot-fleet -p edgeslotd --bin edgeslot-fleet --bin edgeslotd
+    done
+}
+build "$tdir"
 CARGO_TARGET_DIR="$tdir" cargo build -q --release --locked -p edgeslotd --bin edgeslotd
 es="$tdir/release/edgeslotd"  # host build, to pack
 
@@ -74,4 +80,18 @@ pub="${key%.key}.pub"
 cp scripts/install_fleet.sh "$out/install_fleet.sh"
 cp LICENSE "$out/LICENSE-edgeslot-fleet"
 (cd "$out" && rm -f SHA256SUMS && sha256sum -- * >SHA256SUMS)
+if [ "$repro" = 1 ]; then
+    build target/dist-build-2
+    diffs=0
+    for t in $targets; do
+        for b in edgeslot-fleet edgeslotd; do
+            if ! cmp -s "$tdir/$t/release/$b" "target/dist-build-2/$t/release/$b"; then
+                echo "release_fleet: $t/$b differs between the two builds" >&2
+                diffs=$((diffs + 1))
+            fi
+        done
+    done
+    echo "release_fleet: reproducibility: $diffs differing binaries"
+    [ "$diffs" = 0 ] || exit 1
+fi
 echo "release_fleet: $out (edgeslot-fleet $version, commit $EDGESLOT_COMMIT)"

@@ -50,6 +50,12 @@ board yet (see README, Measurements).
   a data-format marker with a backup before each upgrade and a refusal of
   newer folders.
 - `install_fleet.sh`: the server from the signed release, as a service.
+- History journal records carry only what changed in the devices' own
+  days (10 000 devices: 310 KB to 2.5 KB a record, x86) and are never
+  replayed twice.
+- The release folder built in CI (`scripts/release_fleet_ci.sh`, the
+  `release` workflow): built twice and compared, signatures checked,
+  uploaded as an artifact; nothing is published by CI.
 - Measured with 10 000 simulated devices on one x86 machine (docs/FLEET.md).
 
 ### Not yet

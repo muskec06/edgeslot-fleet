@@ -1,0 +1,64 @@
+{
+ "machine": "x86_64 container (x86; board: not measured)",
+ "step": "faz-35/03",
+ "old_commit": "d0bd3c8",
+ "old_build_s": 47.0,
+ "old_version": "edgeslot-fleet 0.0.1",
+ "old_config": 201,
+ "old_rule": 201,
+ "old_marker": false,
+ "upgrade_line": "edgeslot-fleet: data folder upgraded from format 0 to 2; the backup before it: /tmp/es-upgrade-gf1zmlnd/data/upgrade-backups/1797584877-from-format-0.esfb",
+ "backups": [
+  "1797584877-from-format-0.esfb"
+ ],
+ "marker": {
+  "data_format": 2,
+  "time": 1797584877,
+  "written_by": "0.0.1 (commit unknown)"
+ },
+ "same": {
+  "devices": true,
+  "configs": true,
+  "alert_rules": true
+ },
+ "history": [
+  [
+   2880,
+   1797498505
+  ],
+  [
+   2880,
+   1797498505
+  ]
+ ],
+ "counts": {
+  "devices": 24,
+  "configs": 1,
+  "alert_rules": 5
+ },
+ "events": [
+  56,
+  58
+ ],
+ "log_prefix": true,
+ "verify": [
+  0,
+  "ver key d97080ed14dcd11f9aca7efb20822a7ec539e27d613c9de567eacb99f8e72f57 (named by the file: compare it with server.pub)"
+ ],
+ "restore": [
+  0,
+  "restored a backup of edgeslot-fleet 0.0.1 into /tmp/es-upgrade-gf1zmlnd/restored: {\"actions\":0,\"alert-rules\":5,\"alerts\":2,\"bulk-actions\":0,\"configs\":1,\"devices\""
+ ],
+ "once": true,
+ "newer_refused": [
+  1,
+  "edgeslot-fleet: /tmp/es-upgrade-gf1zmlnd/data: data format 99, written by edgeslot-fleet 9.0.0 (commit future); this is 0.0.1 (data format 2): run that version or a newer one (nothing was changed)"
+ ],
+ "admin_refused": [
+  1,
+  true
+ ],
+ "unchanged": true,
+ "old_format": 0,
+ "ok": true
+}

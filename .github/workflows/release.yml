@@ -1,0 +1,38 @@
+# Fleet release build (faz-35/03): the same as `bash scripts/release_fleet_ci.sh`
+# by hand. The public runtime release at the pinned commit (cargo's own
+# checkout of it, scripts/public_src.sh) and the signed edgeslot-fleet slot,
+# each built twice and compared, every slot's signature checked. Started by
+# hand or by a v* tag; uploaded as the `edgeslot-fleet-dist` artifact only:
+# no GitHub Release, not even a draft (publishing is the maintainer's step).
+# Signing: the EDGESLOT_RELEASE_KEY secret and the EDGESLOT_RELEASE_PUB
+# variable; without them a throwaway key and UNSIGNED.txt.
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl, armv7-unknown-linux-musleabihf, x86_64-unknown-linux-musl
+      - name: Release build, built twice and compared, signatures checked
+        env:
+          EDGESLOT_RELEASE_KEY: ${{ secrets.EDGESLOT_RELEASE_KEY }}
+          EDGESLOT_RELEASE_PUB: ${{ vars.EDGESLOT_RELEASE_PUB }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: bash scripts/release_fleet_ci.sh --out dist-fleet ${TAG:+--tag "$TAG"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edgeslot-fleet-dist
+          path: dist-fleet/
+          if-no-files-found: error
