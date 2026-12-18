@@ -1,4 +1,17 @@
-# Faz 35 — eski devir notları
+# Faz 35 — tablo ve eski devir notları
+
+## Faz 35
+
+**Yayının kalan açıkları: filo sunucusu gerçek init (systemd) altında, geçmiş günlük kaydını küçültme, sürüm derlemesinin CI'da tekrarı; kapıda yayın sorusu yeniden (D-220). Kart yok (D-049): ölçümler x86.**
+
+| Adım | Durum | Commit |
+| --- | --- | --- |
+| [00a-filo-depo-hazirlik](steps/faz-35/00a-filo-depo-hazirlik.md) | tamam | (9f6c42c) |
+| [00b-filo-depo-tasima](steps/faz-35/00b-filo-depo-tasima.md) | tamam | (de80fa6) |
+| [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | tamam | (cb4e815) |
+| [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | tamam | (3376db2) |
+| [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | tamam | (8191ac7) |
+| [04-faz35-kapisi](steps/faz-35/04-faz35-kapisi.md) | tamam | (bu commit) |
 
 ### faz-35/00a-filo-depo-hazirlik — tamam (9f6c42c)
 - Ne var: scripts/split_fleet.py (gizli deponun ağacı: subtree geçmişi 76 commit, git bağımlılığı sabit commit'te, gömülü install.sh kopyası + yeni depoda sync_runtime.sh, ajan testi tests/agent.rs, 32 betik, FLEET.md, filo sonuçları, kendi check.sh'ı)
@@ -15,3 +28,11 @@
 - Ölçüm (x86): iki depoda check temiz; bu depoda 132 test
 - Karar: D-223 (iki depo düzeni, sürüm eşitliği, `edgeslot:` öneki)
 - Açık/sorun: install.sh --fleet'in sunucuya karşı uçtan uca testi (açıkta test_install_sh'ın filo kısmı) artık hiçbir check'te koşmuyor → 03'te açık dist + FLEET_BIN ile buraya
+
+### faz-35/01-systemd-ile-sunucu — tamam (cb4e815)
+- Ne var: scripts/vm_fleet_init.py (açık deponun vm_init.py yardımcıları; Debian 12 VM, iki açılış: install_fleet → yeniden başlatma → SIGKILL → aynı VM'de `curl …/install.sh | sh -s -- --fleet` cihaz kurulumu → işaretsiz klasörle yükseltme → `--uninstall --purge`), FLEET.md notu
+- Sonraki adımın kullanacağı: `python3 scripts/vm_fleet_init.py --out <json>` (gate_faz35 çağırır; root + debootstrap gerekir)
+- Çalıştır: `python3 scripts/vm_fleet_init.py --out results/<tarih>-vm-fleet-init.json`
+- Ölçüm (öykünülmüş, qemu TCG; kart/sunucu sayısı değil): 15/15; kurulum 12,3 s, SIGKILL sonrası geri gelme 9,4 s, cihaz kurulumu 16,7 s, yükseltme 15,3 s; açılış sonrası sunucu RSS 4496 KB; toplam 227,1 s
+- Bulgu: yeni kurulumda da 'yükseltme yedeği' alınıyordu (install_fleet.sh `dist/`'i veri klasörüne önce koyuyor, sunucu klasörü işaretsiz eski veri sanıyordu) → upgrade::state `dist`, `dist.new`, `upgrade-backups` dışında boş klasörü yeni sayar; birim testi + test_install_fleet `no_backup_on_new`
+- Açık/sorun: install.sh --fleet uçtan uca artık VM'de sınanıyor ama check.sh'ta değil (03'te FLEET_BIN ile test_install_sh)

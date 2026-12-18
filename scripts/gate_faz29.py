@@ -74,7 +74,7 @@ def check_backup(quick):
 
 def check_lock(quick):
     runs = 8 if quick else 40
-    build = subprocess.run(["cargo", "test", "-q", "-p", "edgeslot-tool", "--test", "fleet", "--no-run",
+    build = subprocess.run(["cargo", "test", "-q", "-p", "edgeslot-fleet", "--test", "agent", "--no-run",
                             "--message-format=json"], cwd=ROOT, capture_output=True, text=True)
     exe = None
     for line in build.stdout.splitlines():
@@ -82,19 +82,23 @@ def check_lock(quick):
             m = json.loads(line)
         except ValueError:
             continue
-        if m.get("reason") == "compiler-artifact" and m.get("executable") and m["target"]["name"] == "fleet":
+        if m.get("reason") == "compiler-artifact" and m.get("executable") and m["target"]["name"] == "agent":
             exe = m["executable"]
     if not exe:
         return False, {"build": build.stderr[-600:]}
 
     def one(_):
         t0 = time.monotonic()
-        p = subprocess.run([exe], cwd=os.path.join(ROOT, "crates", "edgeslot-tool"), capture_output=True, text=True)
+        p = subprocess.run([exe], cwd=os.path.join(ROOT, "crates", "edgeslot-fleet"), capture_output=True, text=True)
         return p.returncode == 0, round(time.monotonic() - t0, 1), "" if p.returncode == 0 else p.stdout[-400:]
 
     with concurrent.futures.ThreadPoolExecutor(4) as ex:
         res = list(ex.map(one, range(runs)))
-    unit = cargo_tests("lockfile", ["cargo", "test", "-q", "-p", "edgeslotd", "--lib", "lockfile"])
+    # edgeslotd is the public repository's: its unit test runs in the pinned source.
+    pub = subprocess.run(["bash", "scripts/public_src.sh"], cwd=ROOT, capture_output=True, text=True,
+                         check=True).stdout.strip()
+    unit = cargo_tests("lockfile", ["cargo", "test", "-q", "--manifest-path", os.path.join(pub, "Cargo.toml"),
+                                    "-p", "edgeslotd", "--lib", "lockfile"])
     out = {"runs": runs, "passed": sum(r[0] for r in res), "slowest_s": max(r[1] for r in res),
            "failures": [r[2] for r in res if not r[0]][:2], "unit": unit}
     return out["passed"] == runs and unit["ok"], out

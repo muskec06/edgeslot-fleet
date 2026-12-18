@@ -7,6 +7,11 @@ cd "$(dirname "$0")/.." || exit 1
 log=/tmp/edgeslot-fleet-check.log
 : >"$log"
 fail=0
+# Tests make their scratch folders under TMPDIR: one folder per run, removed
+# when the run passes, kept for a look when it fails (as in the public
+# repository's check.sh, faz-27/02).
+RUN_TMP="$(mktemp -d /tmp/es.XXXX)" && chmod 1777 "$RUN_TMP" || exit 1
+export TMPDIR="$RUN_TMP"
 stage() {
     local name=$1; shift
     if "$@" >>"$log" 2>&1; then echo "ok   $name"; else echo "FAIL $name"; fail=1; fi
@@ -55,4 +60,17 @@ if command -v node >/dev/null && node -e 'require("playwright")' 2>/dev/null; th
     stage panel-xss bash -c 'cargo build -q --release -p edgeslot-fleet && python3 scripts/panel_xss_check.py'
     stage panel-qr node scripts/qr_test.js
 fi
-if [ "$fail" = 0 ]; then echo "check: OK"; else echo "check: FAIL (log: $log)"; exit 1; fi
+# Folders kept by earlier failed runs go once nothing touched them for two
+# hours.
+find /tmp -maxdepth 1 -type d -name 'es.????' -mmin +120 ! -path "$RUN_TMP" 2>/dev/null |
+    while read -r old; do
+        case "$old" in /tmp/es.????) rm -r -- "$old" && echo "info  removed a kept tmp of an earlier run: $old" ;; esac
+    done
+if [ "$fail" = 0 ]; then
+    case "$RUN_TMP" in /tmp/es.?*) rm -r -- "$RUN_TMP" ;; esac
+    echo "check: OK"
+else
+    echo "info  tmp kept: $RUN_TMP"
+    echo "check: FAIL (log: $log)"
+    exit 1
+fi

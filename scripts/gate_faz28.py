@@ -126,7 +126,7 @@ def check_bulk(fleet, w, procs):
         stop(srv)
     unit = cargo_tests("bulk", ["cargo", "test", "-q", "-p", "edgeslot-fleet", "--lib", "--",
                                 "a_bulk_action_waits_for_another_admin"])
-    agent = cargo_tests("agent", ["cargo", "test", "-q", "-p", "edgeslot-tool", "--test", "fleet", "--",
+    agent = cargo_tests("agent", ["cargo", "test", "-q", "-p", "edgeslot-fleet", "--test", "agent", "--",
                                   "a_remote_restart_reaches_the_plugin_and_reports_back"])
     r["unit"], r["agent"] = unit, agent
     done = r["after"]["counts"].get("done", 0)

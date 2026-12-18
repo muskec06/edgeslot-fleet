@@ -4,10 +4,10 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-35/04-faz35-kapisi
-**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
-**Son rapor:** docs/reports/2026-12-18-faz-35-ara.md
-**Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86)
+**Sıradaki adım:** faz-36/00-surum-0-1-0
+**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Son rapor:** docs/reports/2026-12-18-faz-35-faz-sonu.md
+**Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM)
 
 ## Fazlar
 
@@ -48,20 +48,19 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | 32 | Sahada güven: kademeli yapılandırma, aylık saha raporu, içe aktarma ayrıntısı | 4 | tamam (x86; kart ölçülmedi) |
 | 33 | Değişikliğin kanıtı: revizyon farkı, dondurulmuş aylık rapor, en kötü cihazlar | 4 | tamam (x86; kart ölçülmedi) |
 | 34 | Yayına hazırlık: sunucu dağıtımı, yükseltme, güvenlik, belgeler | 5 | tamam (x86; kart ölçülmedi; yayın ertelendi, D-220) |
-| 35 | Yayının kalan açıkları: systemd altında sunucu, küçük günlük kaydı, CI sürüm derlemesi | 4 | aktif (kapı: devam, D-220) |
+| 35 | Yayının kalan açıkları: systemd altında sunucu, küçük günlük kaydı, CI sürüm derlemesi | 6 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; yayın kullanıcıda, D-226) |
+| 36 | Sürüm 0.1.0 ve ilk kullanıcı: sürüm dosyaları, temiz makinede kurulum, imza anahtarı devri | 4 | aktif (kapı: devam, D-226) |
 
-## Faz 35
+## Faz 36
 
-**Yayının kalan açıkları: filo sunucusu gerçek init (systemd) altında, geçmiş günlük kaydını küçültme, sürüm derlemesinin CI'da tekrarı; kapıda yayın sorusu yeniden (D-220). Kart yok (D-049): ölçümler x86.**
+**Sürüm 0.1.0 ve ilk kullanıcı: iki depoda 0.1.0 sürüm dosyaları (yayın yalnız kullanıcı "Release yap" derse), README'yi izleyen temiz makinede kurulum, yayın imza anahtarının devri. Kart yok (D-049): ölçümler x86 ya da öykünülmüş.**
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00a-filo-depo-hazirlik](steps/faz-35/00a-filo-depo-hazirlik.md) | tamam | (9f6c42c) |
-| [00b-filo-depo-tasima](steps/faz-35/00b-filo-depo-tasima.md) | tamam | (de80fa6) |
-| [01-systemd-ile-sunucu](steps/faz-35/01-systemd-ile-sunucu.md) | tamam | (cb4e815) |
-| [02-gunluk-kaydi-kucultme](steps/faz-35/02-gunluk-kaydi-kucultme.md) | tamam | (3376db2) |
-| [03-surum-otomasyonu](steps/faz-35/03-surum-otomasyonu.md) | tamam | (8191ac7) |
-| [04-faz35-kapisi](steps/faz-35/04-faz35-kapisi.md) | bekliyor |  |
+| [00-surum-0-1-0](steps/faz-36/00-surum-0-1-0.md) | bekliyor |  |
+| [01-temiz-makinede-ilk-kurulum](steps/faz-36/01-temiz-makinede-ilk-kurulum.md) | bekliyor |  |
+| [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | bekliyor |  |
+| [03-faz36-kapisi](steps/faz-36/03-faz36-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
@@ -78,6 +77,13 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-35/04-faz35-kapisi — tamam (bu commit)
+- Ne var: scripts/gate_faz35.py (VM systemd, biçim 5 günlüğü, CI sürüm betiği + iki kurulum testi, iş akışları, yükseltme 0→2 ve 1→2, önceki kapılar); bu deponun check.sh'ı kendi TMPDIR'ı ve eski klasör temizliğiyle; gate_faz28/29 ajan testini burada, lockfile testini sabit açık kaynakta koşar
+- Açık depo (027fafa): qemu altında kök olmadan eklentiler tek kullanıcı ve kısıtsız → o durumda descriptor testi atlanır; after_timeout testi start_all'dan önce ölçer → açık CI yeşil
+- Ölçüm (x86): kapı 41/41 (tmp, bulk28, lock, backup yeniden koştu; nedenler results/2026-12-18-gate-faz35.json `rerun`); yedekte en uzun nabız 48,6 ms (ilk 72,7, sessiz 50,9)
+- Karar: D-226 (devam; Faz 36; yayın kullanıcıda)
+- Açık/sorun: yedek nabzı sınırda; gizli depoda CI ödeme yüzünden yok
+
 ### faz-35/03-surum-otomasyonu — tamam (8191ac7)
 - Ne var: açıkta edgeslot:scripts/release_ci.sh + release.yml (4 mimari, `--repro` farkta artık hata, her slot yalnız .pub ile açılır, SHA256SUMS; yalnız yapıt, Release yok) ve workflow_check.py; burada release_fleet_ci.sh (açık sürüm sabit commit'ten, cargo'nun kendi kopyası: public_src.sh) + release.yml; release_fleet.sh `--repro`
 - Sonraki adımın kullanacağı: `bash scripts/release_fleet_ci.sh [--tag vX]`; check.sh release-dry aynı betik (x86) + install_fleet + `install.sh --fleet` uçtan uca; upgrade_check.py eski sunucuyu açık deponun geçmişinden kurar
@@ -92,11 +98,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Ölçüm (x86, 10k cihaz, 35 gün; kartta ölçülmedi): kayıt 310 080 → 2 506 B, yazma 13,6 ms, yeniden yükleme aynı; hedef ≤40 KB
 - Karar: D-224
 - Açık/sorun: scripts/upgrade_check.py açık deponun bölünmeden önceki commit'ine (d0bd3c8) worktree açar, bu depoda yok; check.sh çağırmıyor → 03'te sürüm etiketine bağlanacak
-
-### faz-35/01-systemd-ile-sunucu — tamam (cb4e815)
-- Ne var: scripts/vm_fleet_init.py (açık deponun vm_init.py yardımcıları; Debian 12 VM, iki açılış: install_fleet → yeniden başlatma → SIGKILL → aynı VM'de `curl …/install.sh | sh -s -- --fleet` cihaz kurulumu → işaretsiz klasörle yükseltme → `--uninstall --purge`), FLEET.md notu
-- Sonraki adımın kullanacağı: `python3 scripts/vm_fleet_init.py --out <json>` (gate_faz35 çağırır; root + debootstrap gerekir)
-- Çalıştır: `python3 scripts/vm_fleet_init.py --out results/<tarih>-vm-fleet-init.json`
-- Ölçüm (öykünülmüş, qemu TCG; kart/sunucu sayısı değil): 15/15; kurulum 12,3 s, SIGKILL sonrası geri gelme 9,4 s, cihaz kurulumu 16,7 s, yükseltme 15,3 s; açılış sonrası sunucu RSS 4496 KB; toplam 227,1 s
-- Bulgu: yeni kurulumda da 'yükseltme yedeği' alınıyordu (install_fleet.sh `dist/`'i veri klasörüne önce koyuyor, sunucu klasörü işaretsiz eski veri sanıyordu) → upgrade::state `dist`, `dist.new`, `upgrade-backups` dışında boş klasörü yeni sayar; birim testi + test_install_fleet `no_backup_on_new`
-- Açık/sorun: install.sh --fleet uçtan uca artık VM'de sınanıyor ama check.sh'ta değil (03'te FLEET_BIN ile test_install_sh)
