@@ -78,7 +78,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-36/03-faz36-kapisi — tamam (bu commit)
+### faz-36/03-faz36-kapisi — tamam (371407d)
 - Ne var: scripts/gate_faz36.py (sürüm durumu: iki depo 0.1.0, etiket yok; temiz makinede ilk kullanıcı VM'i; 3 cihazla anahtar devri ve iki anahtarlı filo sürümü; Faz 35 kapısının tüm kontrolleri); faz sonu raporu docs/reports/2026-12-18-faz-36-faz-sonu.md; Faz 37 adımları
 - Ölçüm (x86, VM'ler öykünülmüş): kapı 45/45; ilk koşuda bulk_events (1000 cihaz 1017–1122 ms / <1000) ve config_waves (3. dalga çökme görülmeden başladı) yük altında düştü, yeniden koşuda geçti (results/2026-12-18-gate-faz36.json `rerun`); yedek nabzı 48,3 ms
 - Karar: D-230 (devam; Faz 37; yayın kullanıcıya yeniden soruldu)

@@ -9,7 +9,7 @@
 | [00-surum-0-1-0](steps/faz-36/00-surum-0-1-0.md) | tamam (yalnız hazırlık, D-227) | (f18a0c0) |
 | [01-temiz-makinede-ilk-kurulum](steps/faz-36/01-temiz-makinede-ilk-kurulum.md) | tamam | (4f96507) |
 | [02-imza-anahtari-devri](steps/faz-36/02-imza-anahtari-devri.md) | tamam | (debc4b1) |
-| [03-faz36-kapisi](steps/faz-36/03-faz36-kapisi.md) | tamam | (bu commit) |
+| [03-faz36-kapisi](steps/faz-36/03-faz36-kapisi.md) | tamam | (371407d) |
 
 ### faz-36/00-surum-0-1-0 — tamam (f18a0c0)
 - Ne var: iki depoda sürüm 0.1.0 (açık c41e1cf; CHANGELOG "prepared 2026-12-18, not yet released", README durumu), sabit commit c41e1cf, yayın notu taslağı docs/release-notes-0.1.0.md; etiket ve GitHub Release yok (kullanıcı: yalnız hazırla)
