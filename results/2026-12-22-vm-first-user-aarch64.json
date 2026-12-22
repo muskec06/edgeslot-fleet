@@ -1,0 +1,65 @@
+{
+  "step": "faz-36/01-temiz-makinede-ilk-kurulum",
+  "distro": "Debian 12 (systemd), user `edge` with sudo, no internet in the VM",
+  "arch": "aarch64",
+  "machine": "qemu-system-aarch64 TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
+  "kernel": "6.1.0-50-arm64",
+  "blocks": {
+    "install": {
+      "file": "edgeslot:README.md",
+      "lines": 4
+    },
+    "example": {
+      "file": "edgeslot:README.md",
+      "lines": 3
+    },
+    "fleet-server": {
+      "file": "docs/FLEET.md",
+      "lines": 7
+    },
+    "fleet-device": {
+      "file": "docs/FLEET.md",
+      "lines": 5
+    }
+  },
+  "seconds": {
+    "to_boot_script": 35.4,
+    "total": 152.5
+  },
+  "emulated_ms": {
+    "install": 21100,
+    "example": 15970,
+    "server": 25980,
+    "device": 28830
+  },
+  "checks": {
+    "pid1_is_systemd": true,
+    "user_has_sudo_and_host": true,
+    "install_block_ok": true,
+    "runtime_service_running": true,
+    "examples_running": true,
+    "example_block_three_readings": true,
+    "uninstall_clean": true,
+    "fleet_server_block_ok": true,
+    "panel_answers_admin_token": true,
+    "enrollment_token_and_key": true,
+    "fleet_device_block_ok": true,
+    "device_enrolled": true,
+    "done": true
+  },
+  "passed": true,
+  "console": [
+    "@@ boot pid1=systemd kernel=6.1.0-50-arm64",
+    "@@ net host=yes sudo=yes mosquitto=active",
+    "@@ install rc=0 ms=21100",
+    "@@ installed edgeslotd=active enabled=enabled meter=yes uplink=yes sim=yes",
+    "@@ example rc=0 ms=15970 readings=3",
+    "@@ uninstall rc=0 edgeslotd=inactive lib=gone",
+    "@@ server rc=0 ms=25980 active=active tokens=1",
+    "@@ panel healthz=yes signin=yes",
+    "@@ enroll token=yes server_key=yes",
+    "@@ device rc=0 ms=28830",
+    "@@ devicestate edgeslotd=active agent=active listed=yes",
+    "@@ DONE"
+  ]
+}

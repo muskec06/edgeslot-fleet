@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-37/00-arm64-vmde-ilk-kullanici
-**Rapor sayacı:** 2/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-37/01-tls-onunde-sunucu
+**Rapor sayacı:** 3/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-18-faz-36-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı)
 
@@ -58,7 +58,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-arm64-vmde-ilk-kullanici](steps/faz-37/00-arm64-vmde-ilk-kullanici.md) | bekliyor |  |
+| [00-arm64-vmde-ilk-kullanici](steps/faz-37/00-arm64-vmde-ilk-kullanici.md) | tamam | (bu commit) |
 | [01-tls-onunde-sunucu](steps/faz-37/01-tls-onunde-sunucu.md) | bekliyor |  |
 | [02-oci-anahtar-listesi](steps/faz-37/02-oci-anahtar-listesi.md) | bekliyor |  |
 | [03-faz37-kapisi](steps/faz-37/03-faz37-kapisi.md) | bekliyor |  |
@@ -71,12 +71,19 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Resmî marka sorgusu (TÜRKPATENT/EUIPO/USPTO) sizde. 0.1.0 hazır, yayımlanmadı (kullanıcı: "Yalnız hazırla", D-227); yayın için "Release yap" yeterli: etiketler v0.1.0, iş akışı yapıtları, açık depoda GitHub Release (notu docs/release-notes-0.1.0.md). Hostslot ayrı repo ve bağımsız (D-065).
 - Gizli depoda CI başlamıyor: GitHub "recent account payments have failed or your spending limit needs to be increased" diyor (Settings → Billing & plans). Düzelene kadar bu depoda yalnız yerel check koşuyor. Ücretsiz planda gizli depo için ayda 2000 dakika.
 - Yayın imzası için (yayın kararı verilince): `edgeslotd keygen edgeslot-release` ile anahtar; iki depoda Settings → Secrets and variables → Actions: sır `EDGESLOT_RELEASE_KEY` (.key metni), değişken `EDGESLOT_RELEASE_PUB` (.pub metni). Yoksa release iş akışı geçici anahtarla imzalar ve klasöre UNSIGNED.txt koyar. Anahtar devri gerekirse (sızma ya da planlı): edgeslot:docs/SECURITY.md "Release keys"; geçişte ek sır `EDGESLOT_RELEASE_NEXT_KEY` + değişken `EDGESLOT_RELEASE_NEXT_PUB`.
+- Açık depoda GitHub ayarları (oturumun erişimi izin vermedi, 403): açıklama + konular, Settings → Security'de "Private vulnerability reporting" (edgeslot:SECURITY.md buna yönlendiriyor), birleşmiş `wip/05b-ajan-kurulum` dalını silmek.
 - Kart elde olursa (isteğe bağlı ek kanıt, açık depoda): `bash edgeslot:scripts/board_run.sh footprint|sandbox|soak|docker-compare`.
 
 ## Denenip alınmayanlar (en fazla 5 satır; eskiler history'ye)
 - Yedekte tabloları kilit altında kopyalamak (faz-30/05): kilit 28–132 ms, +236 MB; yerine cihazlar parça parça yazıldı.
 
 ## Devir notları (son 3)
+
+### faz-37/00-arm64-vmde-ilk-kullanici — tamam (bu commit)
+- Ne var: `python3 scripts/vm_first_user.py --arch aarch64`: qemu `virt` üzerinde Debian 12 arm64, aynı `vm-check` blokları, aarch64 sürüm dosyaları. Kök kurulumu statik qemu-user ile (`apt-get download`, sisteme kurulmaz); ilk sefer ~35 dk, sonra önbellekten
+- Ölçüm (öykünülmüş; kart ölçülmedi): 13/13; kurulum 21,1 s, örnek 16,0 s, sunucu 26,0 s, cihaz kaydı 28,8 s (x86 VM: 15,0 / 22,1 / 21,8 / 17,0) → results/2026-12-22-vm-first-user{,-aarch64}.json
+- Belgede ya da kurulumda düzeltilecek açık çıkmadı
+- Açık/sorun: 32 bit armv7 Debian'da (BeagleBone) bu yol sınanmadı; orada install.sh yalnız busybox VM'inde (edgeslot:scripts/vm_run.sh) koştu
 
 ### faz-36/05-depo-temizligi — tamam (e81f6de)
 - Neden: kullanıcı "Depo temizliğini yap" dedi (yayından önce açık depo)
@@ -93,9 +100,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Ölçüm (x86): iki check.sh OK; key_handover_check 8/8; config_waves gerçek ajanlarla 8/8. Faz kapısı yeniden koşulmadı
 - Karar: D-231
 - Açık/sorun: sunucu, dalga ortasındaki saha kesintisini kötü güncellemeden ayıramaz (`max_failures` ile ayarlanır, belgede); sızan güvenilir anahtar çok yüksek `serial`le sonraki listeleri engelleyebilir
-
-### faz-36/03-faz36-kapisi — tamam (371407d)
-- Ne var: scripts/gate_faz36.py (sürüm durumu: iki depo 0.1.0, etiket yok; temiz makinede ilk kullanıcı VM'i; 3 cihazla anahtar devri ve iki anahtarlı filo sürümü; Faz 35 kapısının tüm kontrolleri); faz sonu raporu docs/reports/2026-12-18-faz-36-faz-sonu.md; Faz 37 adımları
-- Ölçüm (x86, VM'ler öykünülmüş): kapı 45/45; ilk koşuda bulk_events (1000 cihaz 1017–1122 ms / <1000) ve config_waves (3. dalga çökme görülmeden başladı) yük altında düştü, yeniden koşuda geçti (results/2026-12-18-gate-faz36.json `rerun`); yedek nabzı 48,3 ms
-- Karar: D-230 (devam; Faz 37; yayın kullanıcıya yeniden soruldu)
-- Açık/sorun: zamanlama kontrolleri sınırda (toplu değişiklik 998 ms, yedek nabzı 48 ms); test soak'ı çökme algılamasından kısa kalabiliyor

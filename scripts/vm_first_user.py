@@ -20,12 +20,14 @@ part the VM runs `install.sh --uninstall --purge`.
 
 The VM has no internet: the packages the blocks install with apt
 (mosquitto, mosquitto-clients) are in the root file system already, so
-`apt-get install` only finds them installed. The VM is x86_64 (qemu TCG,
-no KVM): timings are emulated, not board numbers.
+`apt-get install` only finds them installed. The VM is x86_64 or, with
+--arch aarch64, Debian arm64 on qemu's `virt` machine (faz-37/00); both are
+qemu TCG without KVM: timings are emulated, not board numbers.
 
-Usage: python3 scripts/vm_first_user.py [--out results/<file>.json] [--keep]
-Needs: root, qemu-system-x86_64, mke2fs, debootstrap and deb.debian.org (the
-first run builds and caches a root file system).
+Usage: python3 scripts/vm_first_user.py [--arch x86_64|aarch64] [--out results/<file>.json] [--keep]
+Needs: root, qemu-system-<arch>, mke2fs, debootstrap and deb.debian.org (the
+first run builds and caches a root file system; for aarch64 its second stage
+runs under a static qemu-user, see binfmt_arm64).
 """
 import argparse
 import functools
@@ -46,7 +48,14 @@ PUBLIC = os.path.abspath(os.environ.get("EDGESLOT_PUBLIC", os.path.join(ROOT, ".
 sys.path.insert(0, os.path.join(PUBLIC, "scripts"))
 import vm_init as V  # noqa: E402  (public repository: write, link, run, parse, Quiet, UNIT)
 
-TARGET = "x86_64-unknown-linux-musl"
+ARCHS = {
+    "x86_64": {"target": "x86_64-unknown-linux-musl", "deb": "amd64", "console": "ttyS0",
+               "cache": "edgeslot-vm-debian-first",
+               "qemu": ["qemu-system-x86_64", "-accel", "tcg,thread=multi", "-cpu", "max"]},
+    "aarch64": {"target": "aarch64-unknown-linux-musl", "deb": "arm64", "console": "ttyAMA0",
+                "cache": "edgeslot-vm-debian-first-arm64",
+                "qemu": ["qemu-system-aarch64", "-M", "virt", "-accel", "tcg,thread=multi", "-cpu", "cortex-a53"]},
+}
 FLEET = "http://127.0.0.1:8640"
 MARK = re.compile(r"^<!-- vm-check ([a-z-]+) -->$")
 VARS = re.compile(r"^(RELEASE|FLEET|REPO|TOKEN|SERVER_KEY)=")
@@ -140,34 +149,61 @@ def fill(lines, values):
     return text
 
 
-def rootfs():
+def binfmt_arm64(d):
+    """debootstrap runs arm64 programs in the new root: a static qemu-user,
+    registered with F (the kernel keeps it open, so it works in a chroot).
+    The package is downloaded by apt and unpacked in the cache, not installed."""
+    bf = "/proc/sys/fs/binfmt_misc"
+    if not os.path.exists(f"{bf}/register"):
+        V.run(["mount", "-t", "binfmt_misc", "binfmt_misc", bf])
+    entry = f"{bf}/edgeslot-aarch64"
+    if os.path.exists(entry):
+        return
+    qemu = os.path.join(d, "qemu", "usr/bin/qemu-aarch64-static")
+    if not os.path.exists(qemu):
+        V.run(["apt-get", "download", "-q", "qemu-user-static"], cwd=d)
+        V.run(["dpkg-deb", "-x", glob.glob(os.path.join(d, "qemu-user-static_*.deb"))[0], os.path.join(d, "qemu")])
+    magic = r"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00"
+    mask = r"\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff"
+    with open(f"{bf}/register", "w") as f:
+        f.write(f":edgeslot-aarch64:M::{magic}:{mask}:{qemu}:F")
+
+
+def rootfs(arch):
     """Debian 12 minbase with systemd, a kernel, sudo and what the blocks install (cached)."""
-    d = os.path.join(tempfile.gettempdir(), "edgeslot-vm-debian-first")
+    d = os.path.join(tempfile.gettempdir(), arch["cache"])
     base = os.path.join(d, "rootfs")
     if not glob.glob(os.path.join(base, "boot", "vmlinuz-*")):
         os.makedirs(d, exist_ok=True)
+        if any(ln.split()[1].startswith(base + "/") for ln in open("/proc/mounts")):
+            sys.exit(f"vm_first_user: an interrupted debootstrap left mounts under {base}; unmount them first")
         shutil.rmtree(base, ignore_errors=True)  # fixed name under the cache folder
         print("vm_first_user: building the Debian root file system (debootstrap)", file=sys.stderr)
-        V.run(["debootstrap", "--variant=minbase",
-               "--include=systemd,systemd-sysv,udev,linux-image-amd64,iproute2,ca-certificates,curl,"
-               "passwd,sudo,procps,mosquitto,mosquitto-clients",
+        include = ("--include=systemd,systemd-sysv,udev,linux-image-" + arch["deb"] + ",iproute2,ca-certificates,"
+                   "curl,passwd,sudo,procps,mosquitto,mosquitto-clients")
+        if arch["deb"] == "arm64":
+            binfmt_arm64(d)
+        V.run(["debootstrap", f"--arch={arch['deb']}", "--variant=minbase", include,
                "bookworm", base, "https://deb.debian.org/debian"])
     return base
 
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--arch", choices=sorted(ARCHS), default="x86_64")
     ap.add_argument("--out")
     ap.add_argument("--keep", action="store_true")
     a = ap.parse_args()
     marked = blocks()
+    arch = ARCHS[a.arch]
+    target, console = arch["target"], arch["console"]
     V.run(["cargo", "build", "-q", "--release", "-p", "edgeslotd", "-p", "edgeslot-tool",
            "--bin", "edgeslotd", "--bin", "edgeslot"], cwd=ROOT)
-    V.run(["cargo", "build", "-q", "--release", "--target", TARGET, "-p", "edgeslotd",
+    V.run(["cargo", "build", "-q", "--release", "--target", target, "-p", "edgeslotd",
            "--bin", "edgeslot-testee"], cwd=ROOT)
     es, tool = (os.path.join(ROOT, "target/release", b) for b in ("edgeslotd", "edgeslot"))
-    testee = os.path.join(ROOT, "target", TARGET, "release/edgeslot-testee")
-    base = rootfs()
+    testee = os.path.join(ROOT, "target", target, "release/edgeslot-testee")
+    base = rootfs(arch)
     w = tempfile.mkdtemp(prefix="es-vmfirst-")
     lines, qemu, total, boot_seen = [], None, 0.0, None
     try:
@@ -178,8 +214,8 @@ def main():
         key = os.path.join(keys, "edgeslot-release.key")
         web = os.path.join(w, "web")
         rel, fleet, repo = (os.path.join(web, n) for n in ("rel", "fleet", "repo"))
-        V.run(["bash", "scripts/release.sh", "--key", key, "--out", rel, "--targets", TARGET], cwd=PUBLIC)
-        V.run(["bash", "scripts/release_fleet.sh", "--key", key, "--out", fleet, "--targets", TARGET,
+        V.run(["bash", "scripts/release.sh", "--key", key, "--out", rel, "--targets", target], cwd=PUBLIC)
+        V.run(["bash", "scripts/release_fleet.sh", "--key", key, "--out", fleet, "--targets", target,
                "--runtime-dist", rel], cwd=ROOT)
         V.run([tool, "repo", "add", repo, V.meter(w, es, testee, os.path.join(keys, "repo.key"), "1.0.0"),
                "--sign", os.path.join(keys, "repo.key")])
@@ -203,7 +239,8 @@ def main():
                 V.UNIT.replace("scripts/vm_init.py", "scripts/vm_first_user.py"))
         V.link(guest, f"{wants}/edgeslot-gate.service", "/etc/systemd/system/edgeslot-gate.service")
         V.write(guest, "/etc/sudoers.d/edge", "edge ALL=(ALL) NOPASSWD: ALL\n", 0o440)
-        V.write(guest, "/gate/guest.sh", GUEST.replace("@HOST@", host).replace("@FLEET@", FLEET), 0o755)
+        V.write(guest, "/gate/guest.sh", GUEST.replace("@HOST@", host).replace("@FLEET@", FLEET)
+                .replace("/dev/ttyS0", f"/dev/{console}"), 0o755)
         values = {"install": {"RELEASE": f"{host}/rel"}, "example": {},
                   "fleet-server": {"RELEASE": f"{host}/fleet", "FLEET": FLEET, "REPO": f"{host}/repo/"},
                   "fleet-device": {"FLEET": FLEET, "TOKEN": "", "SERVER_KEY": ""}}
@@ -217,9 +254,9 @@ def main():
 
         t0 = time.monotonic()
         qemu = subprocess.Popen(
-            ["qemu-system-x86_64", "-accel", "tcg,thread=multi", "-cpu", "max", "-smp", "2", "-m", "1024",
+            [*arch["qemu"], "-smp", "2", "-m", "1024",
              "-nographic", "-kernel", kernel, "-initrd", initrd,
-             "-append", "root=/dev/vda rw console=ttyS0 quiet",
+             "-append", f"root=/dev/vda rw console={console} quiet",
              "-drive", f"file={img},format=raw,if=virtio",
              "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors="replace")
@@ -270,7 +307,8 @@ def main():
     }
     res = {"step": "faz-36/01-temiz-makinede-ilk-kurulum",
            "distro": "Debian 12 (systemd), user `edge` with sudo, no internet in the VM",
-           "machine": "qemu-system-x86_64 TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
+           "arch": a.arch,
+           "machine": f"{arch['qemu'][0]} TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
            "kernel": g("boot", "kernel"),
            "blocks": {n: {"file": f"edgeslot:{BLOCKS[n]}" if BLOCKS[n] == "README.md" else BLOCKS[n],
                           "lines": len(b)} for n, b in marked.items()},
