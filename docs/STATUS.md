@@ -78,7 +78,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-36/05-depo-temizligi — tamam (bu commit)
+### faz-36/05-depo-temizligi — tamam (e81f6de)
 - Neden: kullanıcı "Depo temizliğini yap" dedi (yayından önce açık depo)
 - Açık depo (77524dd): faz/karar numaraları ve Türkçe metin çıktı; docs/OLCUM.md → docs/MEASURING.md; kök SECURITY.md + CONTRIBUTING.md; gate_faz1–17.py silindi, kalanlar gate_footprint.py, gate_install.sh, gate-chain, gate-update; board_run adları `footprint`, `docker-compare`. Faz adlı 21 eski sonuç ve filo demosu (results/demo) buraya taşındı (açık deponun geçmişinde durur)
 - systemd: ajan birimi kapalı (ProtectSystem=strict, 3 yazma yolu, 5 yetki), edgeslotd yalnız kullanmadığı yetkileri bırakır; Debian 12 VM'de 9/9; ilk kullanıcı VM'i (sunucuya kayıt dahil) geçti → results/2026-12-22-vm-first-user.json
