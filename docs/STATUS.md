@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-38/00-armv7-debian-ilk-kullanici
-**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-38/01-sertifika-suresi-uyarisi
+**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-22-faz-37-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı)
 
@@ -59,7 +59,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-armv7-debian-ilk-kullanici](steps/faz-38/00-armv7-debian-ilk-kullanici.md) | bekliyor |  |
+| [00-armv7-debian-ilk-kullanici](steps/faz-38/00-armv7-debian-ilk-kullanici.md) | tamam | (bu commit) |
 | [01-sertifika-suresi-uyarisi](steps/faz-38/01-sertifika-suresi-uyarisi.md) | bekliyor |  |
 | [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | bekliyor |  |
 | [03-kilit-disinda-kayit](steps/faz-38/03-kilit-disinda-kayit.md) | bekliyor |  |
@@ -81,6 +81,13 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-38/00-armv7-debian-ilk-kullanici — tamam (bu commit)
+- Ne var: `vm_first_user.py --arch armv7`: Debian 12 armhf, qemu `virt` (Cortex-A7, `linux-image-armmp`), armv7 sürüm dosyaları, aynı belge blokları (TLS'li filo dahil). İlk koşuda 21/21; belgede ve install.sh'ta değişiklik gerekmedi
+- Ölçüm (öykünülmüş, tek VM; kart ölçülmedi): kurulum 21,7 s, örnek 23,9 s, sunucu 26,8 s, cihaz kaydı 40,6 s → results/2026-12-22-vm-first-user-armv7.json
+- `binfmt()` iki ARM türünü kaydeder, kök kurulunca kaydı siler; armhf kökünün ilk kurulumu bu kapta ~35 dk (sonra önbellekte)
+- Açık deponun test paketi (0597ed9) armv7 olarak qemu-arm altında: 47 test ikilisi, 260 test, 0 hata. Tek parça koşu 590 s'ye sığmadı, kalanı ayrı koşuldu (`live_update` tek başına 237 s)
+- Açık/sorun: BeagleBone çekirdeği Cortex-A8; `virt` onu sunmuyor, A7'de sınandı. BeagleBoard.org imajı ve kart denenmedi; kapı üç mimariyi birden koşmalı (38/04)
+
 ### faz-37/03-faz37-kapisi — tamam (48cf24a)
 - Kapı: scripts/gate_faz37.py 46/46 (ilk koşu 45/46) → results/2026-12-22-gate-faz37.json. x86_64 ve arm64 VM'de 21/21, `registry:2` ile anahtar devri 8/8
 - Kapının yakaladığı gerileme: yedekte en uzun nabız 54,3 ms (< 50). Aynı makinede dönüşümlü: Faz 36 sunucusu 42–49 ms, 36/04'ten sonraki 53–56 ms. Neden: dakikalık geçmiş örneği panel özetini tek kilitte çıkarıyordu, 36/04 ona anahtar sayımlarını ekledi. Düzeldi: `each_device` 256 cihazda bir kilidi bırakır (panel özeti de)
@@ -93,10 +100,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Sınandı (x86, gerçek ikililer, `registry:2`): `key_handover_check.py --oci` 8/8, HTTP yolu 8/8; crate testi `a_registry_namespace_carries_the_key_list` (eski liste, yerine konan indeks, kaldırılan liste reddedilir; listesiz depo bir şey değiştirmez) → edgeslot:results/2026-12-22-key-handover-oci.json
 - `--oci` koşusu check.sh'ta değil (docker ister); crate testi check.sh'ta
 - Açık/sorun: eski ajanlar kayıt deposundaki listeyi sessizce yok sayar, devirden önce güncellenmeli (edgeslot:docs/REPO.md); GHCR/Docker Hub/Harbor'da denenmedi; check'in armv7 test aşaması bu kapta atlandı (qemu-arm kaydı yok)
-
-### faz-37/01-tls-onunde-sunucu — tamam (9bb48cd)
-- Ne var: docs/FLEET.md "TLS in front of the server": özel CA, 90 günlük sertifika, nginx vekili, cihazda CA, yenileme; dört yeni `vm-check` bloğu (fleet-ca, fleet-cert, fleet-tls, fleet-device-ca). vm_first_user.py filo bölümünü artık `https://fleet.example` ile koşar
-- Sınandı (Debian 12 VM, x86_64 + arm64, 21/21): bilinmeyen CA reddedilir, http → https, çerez `Secure`, 8640 dışarı kapalı, ajan düz http uyarısı vermez; süresi dolan sertifikada edgeslotd ve ajan çalışır, yenilemeden sonra cihaz kendiliğinden döner (`--every 30` ile 7–10 s; varsayılan 300 s'de en çok bir tur)
-- Belgeye giren sınır: Debian nginx'i çekirdek başına 768 bağlantı, bekleyen cihaz 2 bağlantı tutar (hesapla ~380 cihaz); blok 10000'e çıkarır. nginx arkasında çok cihazla yük ölçülmedi
-- Ölçüm (öykünülmüş; kart ölçülmedi): nginx bloğu 5,4 / 5,7 s, cihaz kaydı 21,2 / 28,4 s → results/2026-12-22-vm-first-user-tls{,-aarch64}.json
-- Açık/sorun: Caddy ve certbot yolu sınanmadı (internet gerekir; belge certbot için söylüyor)

@@ -23,13 +23,14 @@ part the VM runs `install.sh --uninstall --purge`.
 The VM has no internet: the packages the blocks install with apt
 (mosquitto, mosquitto-clients, nginx) are in the root file system already, so
 `apt-get install` only finds them installed. The VM is x86_64 or, with
---arch aarch64, Debian arm64 on qemu's `virt` machine (faz-37/00); both are
+--arch aarch64 or armv7, Debian arm64 or armhf on qemu's `virt` machine
+(faz-37/00, 38/00); all are
 qemu TCG without KVM: timings are emulated, not board numbers.
 
-Usage: python3 scripts/vm_first_user.py [--arch x86_64|aarch64] [--out results/<file>.json] [--keep]
+Usage: python3 scripts/vm_first_user.py [--arch x86_64|aarch64|armv7] [--out results/<file>.json] [--keep]
 Needs: root, qemu-system-<arch>, mke2fs, debootstrap and deb.debian.org (the
-first run builds and caches a root file system; for aarch64 its second stage
-runs under a static qemu-user, see binfmt_arm64).
+first run builds and caches a root file system; for ARM its programs
+run under a static qemu-user, see binfmt; about half an hour).
 """
 import argparse
 import functools
@@ -56,7 +57,16 @@ ARCHS = {
                "qemu": ["qemu-system-x86_64", "-accel", "tcg,thread=multi", "-cpu", "max"]},
     "aarch64": {"target": "aarch64-unknown-linux-musl", "deb": "arm64", "console": "ttyAMA0",
                 "cache": "edgeslot-vm-debian-first-arm64",
-                "qemu": ["qemu-system-aarch64", "-M", "virt", "-accel", "tcg,thread=multi", "-cpu", "cortex-a53"]},
+                "qemu": ["qemu-system-aarch64", "-M", "virt", "-accel", "tcg,thread=multi", "-cpu", "cortex-a53"],
+                # ELF class and machine (little endian), for binfmt_misc.
+                "elf": (2, 0xb7)},
+    # 32 bit: Debian's armhf, the multiplatform kernel, a core of the BeagleBone's
+    # generation; without LPAE the kernel sees no devices above 4 GB.
+    "armv7": {"target": "armv7-unknown-linux-musleabihf", "deb": "armhf", "console": "ttyAMA0",
+              "kernel": "armmp", "cache": "edgeslot-vm-debian-first-armhf",
+              "qemu": ["qemu-system-arm", "-M", "virt,highmem=off", "-accel", "tcg,thread=multi",
+                       "-cpu", "cortex-a7"],
+              "elf": (1, 0x28)},
 }
 NAME = "fleet.example"
 FLEET = f"https://{NAME}"
@@ -189,27 +199,31 @@ def fill(lines, values):
     return text
 
 
-def binfmt_arm64(d):
-    """debootstrap runs arm64 programs in the new root: a static qemu-user,
+def binfmt(name, arch, d):
+    """debootstrap runs the root's ARM programs: a static qemu-user,
     registered with F (the kernel keeps it open, so it works in a chroot).
-    The package is downloaded by apt and unpacked in the cache, not installed."""
+    The package is downloaded by apt and unpacked in the cache, not
+    installed. Returns the entry: ours only while the root is built."""
     bf = "/proc/sys/fs/binfmt_misc"
     if not os.path.exists(f"{bf}/register"):
         V.run(["mount", "-t", "binfmt_misc", "binfmt_misc", bf])
-    entry = f"{bf}/edgeslot-aarch64"
+    entry = f"{bf}/edgeslot-{name}"
     if os.path.exists(entry):
-        return
-    qemu = os.path.join(d, "qemu", "usr/bin/qemu-aarch64-static")
+        with open(entry, "w") as f:
+            f.write("-1")
+    qemu = os.path.join(d, "qemu", f"usr/bin/qemu-{'arm' if name == 'armv7' else name}-static")
     if not os.path.exists(qemu):
         V.run(["apt-get", "download", "-q", "qemu-user-static"], cwd=d)
         V.run(["dpkg-deb", "-x", glob.glob(os.path.join(d, "qemu-user-static_*.deb"))[0], os.path.join(d, "qemu")])
-    magic = r"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00"
-    mask = r"\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff"
+    bits, machine = arch["elf"]
+    magic = rf"\x7fELF\x0{bits}\x01\x01" + r"\x00" * 9 + rf"\x02\x00\x{machine:02x}\x00"
+    mask = r"\xff" * 7 + r"\x00" + r"\xff" * 8 + r"\xfe\xff\xff\xff"
     with open(f"{bf}/register", "w") as f:
-        f.write(f":edgeslot-aarch64:M::{magic}:{mask}:{qemu}:F")
+        f.write(f":edgeslot-{name}:M::{magic}:{mask}:{qemu}:F")
+    return entry
 
 
-def rootfs(arch):
+def rootfs(name, arch):
     """Debian 12 minbase with systemd, a kernel, sudo and what the blocks install (cached)."""
     d = os.path.join(tempfile.gettempdir(), arch["cache"])
     base = os.path.join(d, "rootfs")
@@ -220,12 +234,16 @@ def rootfs(arch):
             sys.exit(f"vm_first_user: an interrupted debootstrap left mounts under {base}; unmount them first")
         shutil.rmtree(base, ignore_errors=True)  # fixed name under the cache folder
         print("vm_first_user: building the Debian root file system (debootstrap)", file=sys.stderr)
-        include = ("--include=systemd,systemd-sysv,udev,linux-image-" + arch["deb"] + ",iproute2,ca-certificates,"
-                   "curl,passwd,sudo,procps,mosquitto,mosquitto-clients,openssl,nginx")
-        if arch["deb"] == "arm64":
-            binfmt_arm64(d)
-        V.run(["debootstrap", f"--arch={arch['deb']}", "--variant=minbase", include,
-               "bookworm", base, "https://deb.debian.org/debian"])
+        include = ("--include=systemd,systemd-sysv,udev,linux-image-" + arch.get("kernel", arch["deb"])
+                   + ",iproute2,ca-certificates,curl,passwd,sudo,procps,mosquitto,mosquitto-clients,openssl,nginx")
+        entry = binfmt(name, arch, d) if "elf" in arch else None
+        try:
+            V.run(["debootstrap", f"--arch={arch['deb']}", "--variant=minbase", include,
+                   "bookworm", base, "https://deb.debian.org/debian"])
+        finally:
+            if entry:
+                with open(entry, "w") as f:
+                    f.write("-1")
     return base
 
 
@@ -244,7 +262,7 @@ def main():
            "--bin", "edgeslot-testee"], cwd=ROOT)
     es, tool = (os.path.join(ROOT, "target/release", b) for b in ("edgeslotd", "edgeslot"))
     testee = os.path.join(ROOT, "target", target, "release/edgeslot-testee")
-    base = rootfs(arch)
+    base = rootfs(a.arch, arch)
     w = tempfile.mkdtemp(prefix="es-vmfirst-")
     lines, qemu, total, boot_seen = [], None, 0.0, None
     try:
@@ -360,7 +378,7 @@ def main():
         and g("renew", "reported") == "yes",
         "done": "DONE" in at,
     }
-    res = {"step": "faz-37/01-tls-onunde-sunucu",
+    res = {"step": "faz-38/00-armv7-debian-ilk-kullanici" if a.arch == "armv7" else "faz-37/01-tls-onunde-sunucu",
            "distro": "Debian 12 (systemd), user `edge` with sudo, no internet in the VM",
            "arch": a.arch,
            "machine": f"{arch['qemu'][0]} TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
