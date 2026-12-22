@@ -78,7 +78,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-36/04-inceleme-duzeltmeleri — tamam (bu commit)
+### faz-36/04-inceleme-duzeltmeleri — tamam (42134d4)
 - Neden: 2026-12-22 proje incelemesi; kullanıcı "Önce hataları düzelt" dedi (Faz 37'den önce)
 - Dağıtım: güncellemeden sonra susan cihaz süre dolunca sağlıklı, hiç bildirmeden kopan da "atlandı" sayılıyordu, sonraki dalga başlıyordu. Artık bekleme süresinden sonraki nabız şart; güncelleme iletildiyse (`pin_unsent`) sessizlik başarısızlık. Yapılandırma dalgası da tutar (`silent`), 10 dk sonra durur
 - Anahtar (açık 4a47f1c): nabızda `trusted_keys`/`key_error`; liste reddi ya da kaybolması rapor hatası; geri çekme yalnız anahtarın kendisi ya da devirle ilişkili olanın imzasıyla (`introduced` dosyası). Panel: anahtar başına cihaz; `GET /devices?trusts=|lacks=`; olay `device.key_error`
