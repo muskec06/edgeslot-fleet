@@ -5,7 +5,7 @@ Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu bur
 docs/steps/<faz>/ dosya adlarından kurulur.
 
 **Sıradaki adım:** faz-37/00-arm64-vmde-ilk-kullanici
-**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Rapor sayacı:** 2/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-18-faz-36-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı)
 
@@ -71,12 +71,20 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Resmî marka sorgusu (TÜRKPATENT/EUIPO/USPTO) sizde. 0.1.0 hazır, yayımlanmadı (kullanıcı: "Yalnız hazırla", D-227); yayın için "Release yap" yeterli: etiketler v0.1.0, iş akışı yapıtları, açık depoda GitHub Release (notu docs/release-notes-0.1.0.md). Hostslot ayrı repo ve bağımsız (D-065).
 - Gizli depoda CI başlamıyor: GitHub "recent account payments have failed or your spending limit needs to be increased" diyor (Settings → Billing & plans). Düzelene kadar bu depoda yalnız yerel check koşuyor. Ücretsiz planda gizli depo için ayda 2000 dakika.
 - Yayın imzası için (yayın kararı verilince): `edgeslotd keygen edgeslot-release` ile anahtar; iki depoda Settings → Secrets and variables → Actions: sır `EDGESLOT_RELEASE_KEY` (.key metni), değişken `EDGESLOT_RELEASE_PUB` (.pub metni). Yoksa release iş akışı geçici anahtarla imzalar ve klasöre UNSIGNED.txt koyar. Anahtar devri gerekirse (sızma ya da planlı): edgeslot:docs/SECURITY.md "Release keys"; geçişte ek sır `EDGESLOT_RELEASE_NEXT_KEY` + değişken `EDGESLOT_RELEASE_NEXT_PUB`.
-- Kart elde olursa (isteğe bağlı ek kanıt, açık depoda): `bash edgeslot:scripts/board_run.sh faz0|sandbox|soak|docker-karsilastirma`.
+- Kart elde olursa (isteğe bağlı ek kanıt, açık depoda): `bash edgeslot:scripts/board_run.sh footprint|sandbox|soak|docker-compare`.
 
 ## Denenip alınmayanlar (en fazla 5 satır; eskiler history'ye)
 - Yedekte tabloları kilit altında kopyalamak (faz-30/05): kilit 28–132 ms, +236 MB; yerine cihazlar parça parça yazıldı.
 
 ## Devir notları (son 3)
+
+### faz-36/05-depo-temizligi — tamam (bu commit)
+- Neden: kullanıcı "Depo temizliğini yap" dedi (yayından önce açık depo)
+- Açık depo (77524dd): faz/karar numaraları ve Türkçe metin çıktı; docs/OLCUM.md → docs/MEASURING.md; kök SECURITY.md + CONTRIBUTING.md; gate_faz1–17.py silindi, kalanlar gate_footprint.py, gate_install.sh, gate-chain, gate-update; board_run adları `footprint`, `docker-compare`. Faz adlı 21 eski sonuç ve filo demosu (results/demo) buraya taşındı (açık deponun geçmişinde durur)
+- systemd: ajan birimi kapalı (ProtectSystem=strict, 3 yazma yolu, 5 yetki), edgeslotd yalnız kullanmadığı yetkileri bırakır; Debian 12 VM'de 9/9; ilk kullanıcı VM'i (sunucuya kayıt dahil) geçti → results/2026-12-22-vm-first-user.json
+- vm_run.sh kalan testleri başarı sayıyordu: artık çıkış 1; armv7 + aarch64 VM tam koşu yeşil (import testleri ve 2 test VM'de koşmaz: GNU tar/python3 yok; qemu-user armv7'de geçtiler)
+- Ölçüm (x86 / öykünülmüş; kart ölçülmedi): RSS 1264 KB x86_64, 1076 KB ARM VM; edgeslotd 1,03–1,19 MB; Docker'a karşı gecikme üstünlüğü yok → edgeslot:results/2026-12-22-*
+- Açık/sorun: GitHub tarafı kullanıcı onayı bekliyor: açıklama/konular, özel açık bildirimi, wip/05b-ajan-kurulum dalı
 
 ### faz-36/04-inceleme-duzeltmeleri — tamam (42134d4)
 - Neden: 2026-12-22 proje incelemesi; kullanıcı "Önce hataları düzelt" dedi (Faz 37'den önce)
@@ -84,17 +92,10 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Anahtar (açık 4a47f1c): nabızda `trusted_keys`/`key_error`; liste reddi ya da kaybolması rapor hatası; geri çekme yalnız anahtarın kendisi ya da devirle ilişkili olanın imzasıyla (`introduced` dosyası). Panel: anahtar başına cihaz; `GET /devices?trusts=|lacks=`; olay `device.key_error`
 - Ölçüm (x86): iki check.sh OK; key_handover_check 8/8; config_waves gerçek ajanlarla 8/8. Faz kapısı yeniden koşulmadı
 - Karar: D-231
-- Açık/sorun: sunucu, dalga ortasındaki saha kesintisini kötü güncellemeden ayıramaz (`max_failures` ile ayarlanır, belgede); sızan güvenilir anahtar çok yüksek `serial`le sonraki listeleri engelleyebilir; incelemeden kalan: açık README boyut/ölçüm tazeleme, "faz" izleri, systemd sıkılaştırması
+- Açık/sorun: sunucu, dalga ortasındaki saha kesintisini kötü güncellemeden ayıramaz (`max_failures` ile ayarlanır, belgede); sızan güvenilir anahtar çok yüksek `serial`le sonraki listeleri engelleyebilir
 
 ### faz-36/03-faz36-kapisi — tamam (371407d)
 - Ne var: scripts/gate_faz36.py (sürüm durumu: iki depo 0.1.0, etiket yok; temiz makinede ilk kullanıcı VM'i; 3 cihazla anahtar devri ve iki anahtarlı filo sürümü; Faz 35 kapısının tüm kontrolleri); faz sonu raporu docs/reports/2026-12-18-faz-36-faz-sonu.md; Faz 37 adımları
 - Ölçüm (x86, VM'ler öykünülmüş): kapı 45/45; ilk koşuda bulk_events (1000 cihaz 1017–1122 ms / <1000) ve config_waves (3. dalga çökme görülmeden başladı) yük altında düştü, yeniden koşuda geçti (results/2026-12-18-gate-faz36.json `rerun`); yedek nabzı 48,3 ms
 - Karar: D-230 (devam; Faz 37; yayın kullanıcıya yeniden soruldu)
 - Açık/sorun: zamanlama kontrolleri sınırda (toplu değişiklik 998 ms, yedek nabzı 48 ms); test soak'ı çökme algılamasından kısa kalabiliyor
-
-### faz-36/02-imza-anahtari-devri — tamam (debc4b1)
-- Ne var (açık a1e4335): `Signer` birden çok anahtar taşır (paket/indeks/anahtar listesi her anahtar için bir satır; `--sign` tekrar); güven klasöründe `revoked` dosyası (geri çekilen anahtar hiçbir .pub ile dönmez); `edgeslot repo keys` imzalı birikimli anahtar listesi (`keys`/`keys.sig`, serial); ajan her turda indeksten önce uygular, raporda `trusted_keys`; release.sh iki `--key`, release_ci.sh `EDGESLOT_RELEASE_NEXT_KEY/PUB`
-- Burada: dist.rs fleet.env ve /dist/keys geri çekilen anahtarı adlandırmaz/sunmaz; release_fleet.sh iki `--key`, release_fleet_ci.sh `--next-key` + aynı sırlar; SECURITY.md (iki depo) saklama ve devir adımları
-- Ölçüm (x86): edgeslot:scripts/key_handover_check.py gerçek ikililerle 3 cihaz (biri 1. adımda yok) 6/6, açık check.sh'ta; filo sürümü iki anahtarla 160 s, 5 slot her anahtarla ayrı doğrulandı → results/2026-12-18-key-handover.json
-- Karar: D-229
-- Açık/sorun: OCI depolarında anahtar listesi yok; anahtar sızarsa devri yapmamış cihazlar açık kalır (belgede); HSM kapsam dışı
