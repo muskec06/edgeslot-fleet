@@ -17,3 +17,10 @@
 - Ölçüm (x86): açık 4 mimari ×2 294 s, 0 fark, 4 slot; filo 3 mimari 804 s, 0 fark, 5 slot; dosyalar ve SHA-256'lar results/2026-12-18-release-0.1.0-prepared.json (geçici anahtar: slot özetleri gerçek anahtarla değişir)
 - Karar: D-227
 - Açık/sorun: sürüm klasöründe install.sh yok (README ayrı indirmeyi söylüyor) → 01'de temiz makinede sınanıp eklenecek
+
+### faz-36/01-temiz-makinede-ilk-kurulum — tamam (4f96507)
+- Ne var: scripts/vm_first_user.py: Debian 12 VM'de sudo'lu kullanıcı, belgelerdeki `<!-- vm-check NAME -->` bloklarını dosyadan alıp koşar (yalnız RELEASE/FLEET/REPO/TOKEN/SERVER_KEY satırları değişir): edgeslot:README.md install + example, FLEET.md fleet-server + fleet-device
+- Bulunan açıklar düzeldi: sürüm klasöründe install.sh yoktu (açık 83ef784: release.sh artık koyar; sabit commit bu); FLEET.md sunucu kurulumunda `--repo` yoktu (cihaz kurulumu duruyordu); README'de sürüm URL'sinden kurulum ve okumaları görme yolu yoktu
+- Ölçüm (öykünülmüş, TCG; kart ölçülmedi): 13/13; kurulum 12,7 s, örnek 3 okuma 16,1 s, sunucu 22,7 s, cihaz kaydı 18,5 s; VM toplam 116 s → results/2026-12-18-vm-first-user.json
+- Karar: D-228
+- Açık/sorun: VM'de internet yok (apt paketleri kökte hazır, sürüm ana makineden HTTP); panel arayüzü değil, arkasındaki API çağrısı sınandı

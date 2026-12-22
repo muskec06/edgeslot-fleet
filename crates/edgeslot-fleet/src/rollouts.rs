@@ -26,7 +26,8 @@ pub enum TargetState {
     Healthy,
     /// Rolled back by the device, crashing, or not installed in time.
     Failed,
-    /// Offline for the whole timeout: left out, not a failure.
+    /// Offline since before it could get the update: left out, not a
+    /// failure.
     Skipped,
     /// Still updating at the rollout's deadline (on trial forever, ...):
     /// counts as a failure (faz-24/01).
@@ -44,7 +45,8 @@ pub struct Target {
     /// The pin it had before (restored by a rollback).
     #[serde(default)]
     pub previous_pin: Option<String>,
-    /// When it was pinned, and when the new version was first seen running.
+    /// When it was pinned, and when the new version was first reported
+    /// running.
     #[serde(default)]
     pub since: u64,
     #[serde(default)]
@@ -78,7 +80,8 @@ pub struct Rollout {
     pub canary: u32,
     /// Cumulative percentages of the targets for the following waves.
     pub steps: Vec<u32>,
-    /// Seconds a device must run the version to count as healthy.
+    /// Seconds a device must run the version to count as healthy: a
+    /// heartbeat from after them has to say so.
     pub soak: u64,
     /// Restarts of the new version allowed during the soak.
     pub max_restarts: u64,
@@ -395,6 +398,7 @@ impl App {
                 }
                 t.detail.clear();
                 set_pin(tx, id, &pkg, Some(&ver));
+                tx.data.pin_unsent.insert(id.clone());
                 t.state = TargetState::Updating;
                 t.since = now;
                 started += 1;
@@ -437,6 +441,12 @@ impl App {
             };
             let online = tx.data.live.get(id).is_some_and(|l| l.online);
             let run = running(&d, &pkg);
+            let heard = tx.data.heard(id);
+            // It had a heartbeat answer with the new pin.
+            let told = heard > t.since || heard == t.since && !tx.data.pin_unsent.contains(id);
+            let heard = heard.max(t.since);
+            // Runs the version; the report from after the soak is missing.
+            let mut unconfirmed = false;
             let fail = |t: &mut Target, why: String| {
                 t.state = TargetState::Failed;
                 t.detail = why;
@@ -457,23 +467,39 @@ impl App {
                     );
                 } else {
                     if t.seen == 0 {
-                        t.seen = now;
+                        t.seen = heard.max(1);
                         t.detail = format!("running {v}");
                     }
-                    if now.saturating_sub(t.seen) >= r.soak {
+                    // The clock alone proves nothing: a device the update
+                    // cut off would pass by its last good report.
+                    if heard.saturating_sub(t.seen) >= r.soak {
                         t.state = TargetState::Healthy;
                         t.detail = format!("healthy on {v}");
+                    } else {
+                        unconfirmed = true;
+                        t.detail = if online {
+                            format!("running {v}")
+                        } else {
+                            format!("no heartbeat since it reported {v}")
+                        };
                     }
                 }
             } else if now.saturating_sub(t.since) > r.timeout {
                 if online {
                     fail(t, "not installed in time".into());
+                } else if told {
+                    // Maybe the update is what cut it off.
+                    fail(t, "went silent after it was sent the update".into());
                 } else {
                     t.state = TargetState::Skipped;
                     t.detail = "offline".into();
                 }
             }
-            if t.state == TargetState::Updating && now.saturating_sub(t.since) > deadline {
+            // One still online only has its next heartbeat to send.
+            if t.state == TargetState::Updating
+                && now.saturating_sub(t.since) > deadline
+                && !(unconfirmed && online)
+            {
                 t.state = TargetState::TimedOut;
                 t.detail = format!(
                     "not healthy {deadline} s after its update ({})",
@@ -865,10 +891,17 @@ mod tests {
             self.app.clock.store(t, Ordering::Relaxed);
         }
         /// Every device pinned to a version "installs" it with this state.
+        /// Offline devices send nothing.
         fn devices_follow_pins(&self, state: &str, restarts: u64) {
+            let now = self.app.now();
             self.app.store.update(|tx| {
                 let ids: Vec<String> = tx.data.devices.keys().cloned().collect();
                 for id in ids {
+                    let l = tx.data.live.get_mut(&id).unwrap();
+                    if !l.online {
+                        continue;
+                    }
+                    l.last_seen = now;
                     let mut d = tx.data.devices[&id].clone();
                     if let Some(v) = d.pins.get("meter").cloned() {
                         let bad = v == "1.2.0";
@@ -927,6 +960,76 @@ mod tests {
             .read(|d| d.events.iter().map(|e| e.kind.clone()).collect());
         assert_eq!(kinds.iter().filter(|k| *k == "rollout.wave").count(), 3);
         assert!(kinds.contains(&"rollout.done".to_string()));
+    }
+
+    #[test]
+    fn a_device_silent_after_the_update_is_not_healthy_and_halts_the_rollout() {
+        let t = fleet("silent", 8);
+        let r = t.create(
+            json!({"package": "meter", "version": "1.1.0", "soak": 60, "timeout": 30,
+                                "steps": [50, 100]}),
+        );
+        t.app.rollouts_tick();
+        t.at(1002);
+        t.devices_follow_pins("running", 0);
+        t.app.rollouts_tick();
+        assert_eq!(t.get(&r.id).targets["d03"].seen, 1002);
+        // Its last word was "running 1.1.0"; the soak passes without another.
+        t.at(1070);
+        t.app.rollouts_tick();
+        t.app.store.update(|tx| {
+            tx.data.live.get_mut("d03").unwrap().online = false;
+        });
+        t.at(1200);
+        t.app.rollouts_tick();
+        let x = t.get(&r.id);
+        assert_eq!((x.wave, x.state), (0, State::Running), "{x:?}");
+        assert_eq!(x.targets["d03"].state, TargetState::Updating);
+        assert!(x.targets["d03"].detail.starts_with("no heartbeat since"));
+        assert_eq!(t.pin("d00"), None, "the second wave did not start");
+        // Past the deadline it is a failure: halted and pinned back.
+        t.at(1000 + r.deadline() + 1);
+        t.app.rollouts_tick();
+        let x = t.get(&r.id);
+        assert_eq!(x.state, State::RolledBack, "{x:?}");
+        assert_eq!(t.pin("d03").as_deref(), Some("1.0.0"));
+        assert_eq!(t.pin("d00"), None);
+    }
+
+    #[test]
+    fn a_device_cut_off_before_it_reports_the_update_is_a_failure_not_skipped() {
+        let t = fleet("cutoff", 4);
+        let r = t.create(json!({"package": "meter", "version": "1.1.0", "timeout": 30}));
+        t.app.rollouts_tick();
+        // It fetched the pin at 1002 and was never heard of again.
+        t.app.store.update(|tx| {
+            let l = tx.data.live.get_mut("d03").unwrap();
+            (l.online, l.last_seen) = (false, 1002);
+        });
+        t.at(1040);
+        t.app.rollouts_tick();
+        let x = t.get(&r.id);
+        assert_eq!(x.state, State::RolledBack, "{x:?}");
+        assert!(x.targets["d03"].detail.contains("silent"), "{x:?}");
+        assert_eq!(t.pin("d00"), None, "the second wave did not start");
+    }
+
+    #[test]
+    fn a_device_with_rare_heartbeats_is_healthy_at_its_next_one() {
+        let t = fleet("rare", 1);
+        let r =
+            t.create(json!({"package": "meter", "version": "1.1.0", "soak": 10, "deadline": 30}));
+        t.app.rollouts_tick();
+        t.at(1002);
+        t.devices_follow_pins("running", 0);
+        t.app.rollouts_tick();
+        // Online, only not due yet: the deadline does not fail it.
+        t.at(1100);
+        t.app.rollouts_tick();
+        assert_eq!(t.get(&r.id).targets["d00"].state, TargetState::Updating);
+        t.devices_follow_pins("running", 0);
+        t.app.rollouts_tick();
+        assert_eq!(t.get(&r.id).state, State::Done);
     }
 
     #[test]
@@ -1173,10 +1276,12 @@ mod tests {
         });
         // Devices follow their `edgeslot` pin; 3.0.0 rolls back on the device.
         let follow = || {
+            let now = t.app.now();
             t.app.store.update(|tx| {
                 let ids: Vec<String> = tx.data.devices.keys().cloned().collect();
                 for id in ids {
                     let mut d = tx.data.devices[&id].clone();
+                    d.last_seen = now;
                     match d.pins.get("edgeslot").map(String::as_str) {
                         Some("3.0.0") => d.status["failed"] = json!([["edgeslot", "3.0.0"]]),
                         Some(v) => {
@@ -1328,7 +1433,8 @@ mod tests {
         let t = fleet("skip", 3);
         // d01 is offline and never installs; d00 rolls back on the device.
         t.app.store.update(|tx| {
-            tx.data.live.get_mut("d01").unwrap().online = false;
+            let l = tx.data.live.get_mut("d01").unwrap();
+            (l.online, l.last_seen) = (false, 900);
         });
         let r = t.create(
             json!({"package": "meter", "version": "1.1.0", "canary": 2, "steps": [100],

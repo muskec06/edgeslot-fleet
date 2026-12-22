@@ -448,6 +448,14 @@ fn a_closed_maintenance_window_holds_updates_back() {
     // The device and the configuration show the wait (faz-25/04).
     let (_, d) = e.call("GET", &format!("/api/v1/devices/{}", e.id(1)), "");
     assert_eq!(d["window_open"], false, "{d}");
+    // The real agent's trusted release key reaches the server (faz-36/04).
+    let key = d["status"]["trusted_keys"][0]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    assert_eq!(key.len(), 16, "{d}");
+    let (_, sum) = e.call("GET", "/api/v1/summary", "");
+    assert_eq!(sum["trusted_keys"][&key], 1, "{sum}");
     assert_eq!(d["windows"][0]["name"], "night");
     assert!(d["windows"][0]["opens_in"].as_u64().unwrap() > 0);
     let cid = c["id"].as_str().unwrap();

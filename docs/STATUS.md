@@ -5,7 +5,7 @@ Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu bur
 docs/steps/<faz>/ dosya adlarından kurulur.
 
 **Sıradaki adım:** faz-37/00-arm64-vmde-ilk-kullanici
-**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-18-faz-36-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı)
 
@@ -49,7 +49,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | 33 | Değişikliğin kanıtı: revizyon farkı, dondurulmuş aylık rapor, en kötü cihazlar | 4 | tamam (x86; kart ölçülmedi) |
 | 34 | Yayına hazırlık: sunucu dağıtımı, yükseltme, güvenlik, belgeler | 5 | tamam (x86; kart ölçülmedi; yayın ertelendi, D-220) |
 | 35 | Yayının kalan açıkları: systemd altında sunucu, küçük günlük kaydı, CI sürüm derlemesi | 6 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; yayın kullanıcıda, D-226) |
-| 36 | Sürüm 0.1.0 ve ilk kullanıcı: sürüm dosyaları, temiz makinede kurulum, imza anahtarı devri | 4 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı, D-227) |
+| 36 | Sürüm 0.1.0 ve ilk kullanıcı: sürüm dosyaları, temiz makinede kurulum, imza anahtarı devri | 5 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı, D-227) |
 | 37 | ARM'da ilk kullanıcı, TLS önünde sunucu, kayıt deposunda anahtar listesi | 4 | aktif (kapı: devam, D-230) |
 
 ## Faz 37
@@ -78,6 +78,14 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-36/04-inceleme-duzeltmeleri — tamam (bu commit)
+- Neden: 2026-12-22 proje incelemesi; kullanıcı "Önce hataları düzelt" dedi (Faz 37'den önce)
+- Dağıtım: güncellemeden sonra susan cihaz süre dolunca sağlıklı, hiç bildirmeden kopan da "atlandı" sayılıyordu, sonraki dalga başlıyordu. Artık bekleme süresinden sonraki nabız şart; güncelleme iletildiyse (`pin_unsent`) sessizlik başarısızlık. Yapılandırma dalgası da tutar (`silent`), 10 dk sonra durur
+- Anahtar (açık 4a47f1c): nabızda `trusted_keys`/`key_error`; liste reddi ya da kaybolması rapor hatası; geri çekme yalnız anahtarın kendisi ya da devirle ilişkili olanın imzasıyla (`introduced` dosyası). Panel: anahtar başına cihaz; `GET /devices?trusts=|lacks=`; olay `device.key_error`
+- Ölçüm (x86): iki check.sh OK; key_handover_check 8/8; config_waves gerçek ajanlarla 8/8. Faz kapısı yeniden koşulmadı
+- Karar: D-231
+- Açık/sorun: sunucu, dalga ortasındaki saha kesintisini kötü güncellemeden ayıramaz (`max_failures` ile ayarlanır, belgede); sızan güvenilir anahtar çok yüksek `serial`le sonraki listeleri engelleyebilir; incelemeden kalan: açık README boyut/ölçüm tazeleme, "faz" izleri, systemd sıkılaştırması
+
 ### faz-36/03-faz36-kapisi — tamam (371407d)
 - Ne var: scripts/gate_faz36.py (sürüm durumu: iki depo 0.1.0, etiket yok; temiz makinede ilk kullanıcı VM'i; 3 cihazla anahtar devri ve iki anahtarlı filo sürümü; Faz 35 kapısının tüm kontrolleri); faz sonu raporu docs/reports/2026-12-18-faz-36-faz-sonu.md; Faz 37 adımları
 - Ölçüm (x86, VM'ler öykünülmüş): kapı 45/45; ilk koşuda bulk_events (1000 cihaz 1017–1122 ms / <1000) ve config_waves (3. dalga çökme görülmeden başladı) yük altında düştü, yeniden koşuda geçti (results/2026-12-18-gate-faz36.json `rerun`); yedek nabzı 48,3 ms
@@ -90,11 +98,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Ölçüm (x86): edgeslot:scripts/key_handover_check.py gerçek ikililerle 3 cihaz (biri 1. adımda yok) 6/6, açık check.sh'ta; filo sürümü iki anahtarla 160 s, 5 slot her anahtarla ayrı doğrulandı → results/2026-12-18-key-handover.json
 - Karar: D-229
 - Açık/sorun: OCI depolarında anahtar listesi yok; anahtar sızarsa devri yapmamış cihazlar açık kalır (belgede); HSM kapsam dışı
-
-### faz-36/01-temiz-makinede-ilk-kurulum — tamam (4f96507)
-- Ne var: scripts/vm_first_user.py: Debian 12 VM'de sudo'lu kullanıcı, belgelerdeki `<!-- vm-check NAME -->` bloklarını dosyadan alıp koşar (yalnız RELEASE/FLEET/REPO/TOKEN/SERVER_KEY satırları değişir): edgeslot:README.md install + example, FLEET.md fleet-server + fleet-device
-- Bulunan açıklar düzeldi: sürüm klasöründe install.sh yoktu (açık 83ef784: release.sh artık koyar; sabit commit bu); FLEET.md sunucu kurulumunda `--repo` yoktu (cihaz kurulumu duruyordu); README'de sürüm URL'sinden kurulum ve okumaları görme yolu yoktu
-- Ölçüm (öykünülmüş, TCG; kart ölçülmedi): 13/13; kurulum 12,7 s, örnek 3 okuma 16,1 s, sunucu 22,7 s, cihaz kaydı 18,5 s; VM toplam 116 s → results/2026-12-18-vm-first-user.json
-- Karar: D-228
-- Açık/sorun: VM'de internet yok (apt paketleri kökte hazır, sürüm ana makineden HTTP); panel arayüzü değil, arkasındaki API çağrısı sınandı
-

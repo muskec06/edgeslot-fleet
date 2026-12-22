@@ -615,7 +615,8 @@ fn act(app: &App, k: usize) -> Result<(), String> {
                 &["rollouts"],
                 json!({
                 "package": "mqtt-bridge", "version": "2.2.0", "canary": 2,
-                "steps": [50, 100], "soak": 10, "timeout": 60, "max_failures": 6}),
+                // Done before the outage at 1:50, which would halt it.
+                "steps": [50, 100], "soak": 5, "timeout": 30, "max_failures": 6}),
             )?;
         }
         2 => {

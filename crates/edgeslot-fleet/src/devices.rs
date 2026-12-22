@@ -236,6 +236,26 @@ fn clean_runtime(v: &Value) -> Option<Value> {
     (!out.is_empty()).then(|| out.into())
 }
 
+/// A heartbeat's `trusted_keys` as the server keeps them: at most 16 key
+/// ids (16 hex digits). `None`: an agent that does not report them.
+fn clean_keys(v: &Value) -> Option<Value> {
+    let ids: Vec<&str> = v
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|k| k.len() == 16 && k.bytes().all(|b| b.is_ascii_hexdigit()))
+        .take(16)
+        .collect();
+    Some(json!(ids))
+}
+
+/// Whether the device's last heartbeat lists release key `id`.
+fn trusts(status: &Value, id: &str) -> bool {
+    status["trusted_keys"]
+        .as_array()
+        .is_some_and(|k| k.iter().any(|x| x == id))
+}
+
 /// A heartbeat's `preview` as the server keeps it: at most 32 plugins with
 /// safe names, 16 values each (numbers, booleans, strings up to 64
 /// characters) and the time the plugin wrote them. `None`: nothing to keep.
@@ -513,6 +533,7 @@ impl App {
         let r = self.store.update(|tx| {
             let mut d = tx.data.devices.get(id).cloned().unwrap_or(d);
             let before = problems(&d.status);
+            let key_error = d.status["key_error"].as_str().map(str::to_string);
             let live = tx.data.live.get(id).cloned().unwrap_or_default();
             let was_online =
                 live.online && now.saturating_sub(live.last_seen) <= offline_after(d.every);
@@ -561,6 +582,23 @@ impl App {
                     ),
                     None => o.remove("agent"),
                 };
+                match clean_keys(&body["trusted_keys"]) {
+                    Some(k) => o.insert("trusted_keys".into(), k),
+                    None => o.remove("trusted_keys"),
+                };
+                match body["key_error"].as_str() {
+                    Some(e) => o.insert(
+                        "key_error".into(),
+                        json!(e.chars().take(200).collect::<String>()),
+                    ),
+                    None => o.remove("key_error"),
+                };
+            }
+            match d.status["key_error"].as_str() {
+                Some(e) if key_error.as_deref() != Some(e) => {
+                    tx.event("device.key_error", id, "", format!("key list: {e}"));
+                }
+                _ => {}
             }
             let after = problems(&d.status);
             for p in after.iter().filter(|p| !before.contains(p)) {
@@ -594,6 +632,7 @@ impl App {
                 "actions": crate::actions::for_heartbeat(&tx.data, id, now),
             });
             crate::actions::mark_sent(tx, id, now);
+            tx.data.pin_unsent.remove(id);
             let written = if write {
                 tx.put(d).map_err(|e| Response::error(500, "store", &e))?;
                 now
@@ -826,6 +865,8 @@ impl App {
     ///   (not revoked); none: every device
     /// - `sort`: `status` (degraded, offline, healthy, revoked, then name)
     ///   or `name`; none: by id
+    /// - `trusts`, `lacks`: a release key id the last heartbeat lists, or
+    ///   does not
     /// - `offset`, `limit`: the page; `total` counts every match
     /// - `counts=1`: also the number of devices per panel state for the
     ///   same `q`/`selector`/`label`, before `state`
@@ -849,6 +890,8 @@ impl App {
         });
         let runtime = req.query("runtime");
         let agent = req.query("agent");
+        let trusted = req.query("trusts");
+        let missing = req.query("lacks");
         let sort = req.query("sort").unwrap_or("");
         let want_counts = req.query("counts") == Some("1");
         let offset = req
@@ -883,7 +926,9 @@ impl App {
                             .all(|(k, v)| dev.labels.get(k).map(String::as_str) == Some(v.as_str()))
                     })
                     && runtime.map_or(true, |v| dev.version == v)
-                    && agent.map_or(true, |v| dev.status["agent"].as_str().unwrap_or("") == v);
+                    && agent.map_or(true, |v| dev.status["agent"].as_str().unwrap_or("") == v)
+                    && trusted.map_or(true, |k| trusts(&dev.status, k))
+                    && missing.map_or(true, |k| !trusts(&dev.status, k));
                 if !matches {
                     continue;
                 }
@@ -982,6 +1027,8 @@ impl App {
             let mut versions: BTreeMap<String, u64> = BTreeMap::new();
             let mut agents: BTreeMap<String, u64> = BTreeMap::new();
             let mut arches: BTreeMap<String, u64> = BTreeMap::new();
+            let mut keys: BTreeMap<String, u64> = BTreeMap::new();
+            let mut key_errors = 0;
             let mut plugins = 0;
             for dev in d.devices.values() {
                 if !covers(scope, &dev.labels) {
@@ -1008,6 +1055,14 @@ impl App {
                 count(&mut versions, &dev.version);
                 count(&mut agents, dev.status["agent"].as_str().unwrap_or(""));
                 count(&mut arches, &dev.arch);
+                match dev.status["trusted_keys"].as_array() {
+                    Some(k) => k
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .for_each(|k| count(&mut keys, k)),
+                    None => count(&mut keys, ""),
+                }
+                key_errors += usize::from(dev.status["key_error"].is_string());
             }
             let active = total - revoked;
             // The most used labels, for selector hints.
@@ -1060,6 +1115,8 @@ impl App {
                 "versions": versions,
                 "agents": agents,
                 "arches": arches,
+                "trusted_keys": keys,
+                "key_errors": key_errors,
                 "enroll_tokens": if scope.is_empty() { d.enroll.len() } else { 0 },
                 "alerts_open": d.alerts.values().filter(alert_in).filter(|a| a.closed == 0).count(),
                 "approvals_pending": crate::approval::pending(d)
@@ -1510,6 +1567,57 @@ mod tests {
         assert_eq!(l["devices"].as_array().unwrap().len(), 2);
         let (_, s) = t.call("GET", "/api/v1/summary", "", true);
         assert_eq!(s["agents"], json!({"1.0.0": 1, "2.0.0": 1}));
+    }
+
+    #[test]
+    fn trusted_keys_are_counted_and_the_devices_without_one_are_found() {
+        let t = setup("trustk");
+        let tok = t.enroll_token(r#"{"name":"tk","uses":3}"#);
+        let (old, new) = ("00000000000000aa", "00000000000000bb");
+        let mut ids = Vec::new();
+        for (n, keys) in [
+            ("a", json!([old, new, "not a key id"])),
+            ("b", json!([old])),
+            ("c", Value::Null),
+        ] {
+            let k = t.key(n);
+            let id = t.enroll(&tok, &k, &format!("gw-{n}")).1["device"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            let mut body = json!({"version": "0.9.0", "every": 10, "plugins": [],
+                                  "trusted_keys": keys});
+            if n == "b" {
+                body["key_error"] = json!("e".repeat(500));
+            }
+            for _ in 0..2 {
+                assert_eq!(t.signed(&k, &id, &body.to_string(), t.app.now()).0, 200);
+            }
+            ids.push(id);
+        }
+        let s = t.call("GET", "/api/v1/summary", "", true).1;
+        assert_eq!(s["trusted_keys"], json!({old: 2, new: 1, "": 1}));
+        assert_eq!(s["key_errors"], 1);
+        let list = |q: &str| -> Vec<String> {
+            let v = t.call("GET", &format!("/api/v1/devices?{q}"), "", true).1;
+            let l = v["devices"].as_array().unwrap();
+            l.iter()
+                .map(|d| d["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(list(&format!("trusts={new}")), ["gw-a"]);
+        assert_eq!(list(&format!("lacks={new}&sort=name")), ["gw-b", "gw-c"]);
+        let d = t
+            .call("GET", &format!("/api/v1/devices/{}", ids[1]), "", true)
+            .1;
+        assert_eq!(d["status"]["key_error"].as_str().unwrap().len(), 200);
+        // The same error twice is one event.
+        let n = t
+            .kinds()
+            .iter()
+            .filter(|k| *k == "device.key_error")
+            .count();
+        assert_eq!(n, 1);
     }
 
     #[test]

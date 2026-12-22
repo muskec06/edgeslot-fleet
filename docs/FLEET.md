@@ -175,24 +175,28 @@ health-checks it and rolls it back on the device if it fails.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `soak` | 60 | seconds the version must run before the device counts as healthy |
+| `soak` | 60 | seconds the version must run before the device counts as healthy; a heartbeat sent after them has to confirm it |
 | `max_restarts` | 0 | restarts allowed during the soak |
 | `max_failures` | 1 | failed devices that halt the rollout |
-| `timeout` | 600 | seconds to install; an offline device is then skipped, an online one failed |
-| `deadline` | timeout + 3 × soak + 600 | seconds after its update by which a device must be healthy; past it the device is `timed_out`, a failure (one kept on trial forever, ...). A pause does not count |
+| `timeout` | 600 | seconds to install; an online device has failed then, and so has one that got the new pin in a heartbeat answer and went silent; one offline since before is skipped |
+| `deadline` | timeout + 3 × soak + 600 | seconds after its update by which a device must be healthy; past it the device is `timed_out`, a failure (one kept on trial forever, one silent since the update, ...); an online device that runs it and only has its next heartbeat to send is waited for. A pause does not count |
 | `ignore_windows` | false | pin devices outside their maintenance window too (an urgent fix); admins only (403 otherwise) |
 | `window_wait` | 0 | seconds a device may wait for its maintenance window; past it the device is `skipped` (not a failure, event `rollout.window_skipped`) and the wave goes on; 0: it waits as long as it takes |
 
 A device fails when it reports the version among its rolled-back ones, or
 the plugin is `failed`/`backoff` on it, or restarts more than allowed, or
-does not install in time while online, or is not healthy by the deadline
+does not install in time (while online, or silent since it was sent the
+update), or is not healthy by the deadline
 (`timed_out`). A wave is finished when each of its
 devices is healthy, skipped, failed or timed out; then the next one starts. When the
 failures reach `max_failures` the rollout halts and every device it
 touched is pinned back to the version it ran before (`rolled_back`). When
 the last wave finishes the rollout is `done`: its devices keep the pin to
 the new version, and failed ones are pinned back. One active rollout per
-package. Events: `rollout.create`, `rollout.wave`,
+package. The server cannot tell an update that cuts devices off from a site
+that lost its network in the middle of a wave: both count as failures.
+Raise `max_failures` where links are unreliable.
+Events: `rollout.create`, `rollout.wave`,
 `rollout.device_failed`, `rollout.halted`, `rollout.done`,
 `rollout.pause|resume|abort|rollback`.
 
@@ -626,8 +630,8 @@ on start, both files matching the event, the chain intact
 | `GET /api/v1/releases` | the repository (`serve --repo`): url, index serial, fetched/checked, error; per package its versions (channels, arches, size, `running` on n devices, `rolled_back` on n) |
 | `POST /api/v1/releases/refresh` | reads the index now (409 without `--repo`) |
 | `GET /api/v1/approvals` | proposals waiting for an admin, oldest first: `{kind, id, subject, by, since, selector, page}` (faz-28/03; the panel's "awaiting approval" badge and page) |
-| `GET /api/v1/summary` | devices, online, offline, revoked, problem_devices, degraded (online with a failing plugin), plugins, plugins_online, top_labels (the 10 most used `{key, value, devices}`), versions (runtime), agents (agent versions, `""` from agents before faz-23/01), arches, alerts_open, approvals_pending, `last_24h` (rollouts, completed, rolled_back, config_changes, config_rollbacks, alerts) |
-| `GET /api/v1/devices?q=&state=&label=k=v&selector=&runtime=&agent=&sort=&offset=&limit=&counts=1` | `{devices, total, counts?}`. `runtime`, `agent`: that version exactly. `q`: name or id contains it, or `key=value` matches a label (case-insensitive). `selector`: `k=v,k2=v2`, every label exactly. `state`: `online`, `offline`, `revoked`, `problem` (a failing plugin), `healthy`, `degraded` (online with a failing plugin), `attention` (degraded or offline), `active` (not revoked); none: all. `sort`: `status` (degraded, offline, healthy, revoked, then name) or `name`; none: by id. Then `offset`/`limit` (default: all); `total` counts the matches. `counts=1` adds `{active, healthy, degraded, offline, revoked}` for the same `q`/`selector`/`label` before `state` |
+| `GET /api/v1/summary` | devices, online, offline, revoked, problem_devices, degraded (online with a failing plugin), plugins, plugins_online, top_labels (the 10 most used `{key, value, devices}`), versions (runtime), agents (agent versions, `""` from agents before faz-23/01), trusted_keys (devices per release key id, `""`: agents that do not report them), key_errors (devices that could not apply the repository's key list), arches, alerts_open, approvals_pending, `last_24h` (rollouts, completed, rolled_back, config_changes, config_rollbacks, alerts) |
+| `GET /api/v1/devices?q=&state=&label=k=v&selector=&runtime=&agent=&trusts=&lacks=&sort=&offset=&limit=&counts=1` | `{devices, total, counts?}`. `runtime`, `agent`: that version exactly. `trusts`, `lacks`: a release key id the device's last heartbeat lists, or does not. `q`: name or id contains it, or `key=value` matches a label (case-insensitive). `selector`: `k=v,k2=v2`, every label exactly. `state`: `online`, `offline`, `revoked`, `problem` (a failing plugin), `healthy`, `degraded` (online with a failing plugin), `attention` (degraded or offline), `active` (not revoked); none: all. `sort`: `status` (degraded, offline, healthy, revoked, then name) or `name`; none: by id. Then `offset`/`limit` (default: all); `total` counts the matches. `counts=1` adds `{active, healthy, degraded, offline, revoked}` for the same `q`/`selector`/`label` before `state` |
 | `GET /api/v1/device-names` | `{names: {id: name}}` for pickers (about 40 bytes a device) |
 | `GET /api/v1/devices/<id>` | one device with its last heartbeat (`status`); lists also carry `mem_trend` (memory of the last hour, one value a minute) |
 | `GET /api/v1/devices/<id>/preview?plugin=&key=&span=1h\|6h\|24h` | `{step, span, plugin, key, points:[{time, value}]}`: a preview number every 300 s (default 24 h); the device's `preview_history` lists the `[plugin, key]` pairs kept; `&format=csv`: the last 24 h as `time,utc,value` |
@@ -908,7 +912,9 @@ uploading until none is left or its next round is due.
 desired state: `{"device","channel","pins","labels","time"}`. A device is
 offline after three missed intervals (at least 2 s each); a plugin whose
 state is `failed` or `backoff` (edgeslotd's run.json) is a problem. Events: `device.online`,
-`device.offline`, `device.version`, `plugin.problem`, `plugin.recovered`.
+`device.offline`, `device.version`, `plugin.problem`, `plugin.recovered`,
+`device.key_error` (the device could not apply the repository's key list;
+`trusted_keys` and `key_error` of the heartbeat are in `status`).
 The device record is written to disk when something changes and at most
 every 5 minutes otherwise.
 
@@ -1051,14 +1057,18 @@ are ranked when it becomes current, by a hash of set and device id; a
 device the waves have not reached keeps the revision before (state
 `waiting_wave`), one that starts to match later waits for the end. The
 server's tick moves it on: once every reached device that is online has
-applied it (offline ones and those without the plugin do not hold a wave)
-and `soak` has passed since, the next wave starts (event `config.wave`),
-after the last one it is done (`config.staged`). A reached device that
+applied it (those offline since before their wave and those without the plugin do
+not hold it)
+and each that applied it has sent a heartbeat `soak` seconds later, the
+next wave starts (event `config.wave`), after the last one it is done
+(`config.staged`). A device that was sent it and has not been heard of
+since holds the wave (`silent` in the rollout); offline for 10 minutes
+(past the soak, if it had applied it), it halts the rollout. A reached device that
 refuses it, or whose plugin is `failed`/`backoff` or restarts more than
 `max_restarts` (default 0) times after applying it, halts the rollout
 (`config.halted`, alert kind `config.halted`): no further wave starts.
 `POST configs/<id>/rollout {"action": "pause"|"resume"}` (resume counts
-crashes afresh); the way back is a rollback to the revision before, which
+crashes afresh and no longer waits for the devices offline then); the way back is a rollback to the revision before, which
 without `waves` reaches every device at once. A new revision while a
 rollout is unfinished keeps the devices it had reached on the newest one
 (`floor`) and the others on the same older revision. With label

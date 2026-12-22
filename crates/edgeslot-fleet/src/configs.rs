@@ -38,6 +38,9 @@ pub struct Revision {
 
 /// Most waves a staged rollout has.
 pub const MAX_WAVES: usize = 10;
+/// Seconds past the soak before a device that applied the revision and went
+/// offline halts the rollout.
+pub const SILENT: u64 = 600;
 /// Longest soak of a wave.
 pub const MAX_SOAK: u64 = 7 * 24 * 3600;
 
@@ -137,20 +140,32 @@ pub struct Staged {
     /// then: that alone does not halt the rollout, a further crash does.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub down: std::collections::BTreeSet<String>,
+    /// Devices that need not report again before the next wave: they did
+    /// after a soak, or were silent when an operator resumed the rollout.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub passed: std::collections::BTreeSet<String>,
+    /// Devices that were sent it and have not been heard of since, or not
+    /// since the soak (names, at most 10): the wave waits for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub silent: Vec<String>,
 }
 
 impl Staged {
     /// How many devices (by rank) have been reached.
     pub fn reach(&self) -> u32 {
+        self.reach_in(self.wave)
+    }
+
+    /// When device `id` was first given the revision.
+    fn reached_at(&self, id: &str) -> Option<u64> {
+        let &i = self.rank.get(id)?;
+        let w = (0..=self.wave).find(|&w| i < self.reach_in(w))?;
+        self.waves_at.get(w).copied()
+    }
+
+    fn reach_in(&self, wave: usize) -> u32 {
         let n = self.rank.len() as u64;
-        let pct = u64::from(
-            self.plan
-                .waves
-                .get(self.wave)
-                .copied()
-                .unwrap_or(100)
-                .min(100),
-        );
+        let pct = u64::from(self.plan.waves.get(wave).copied().unwrap_or(100).min(100));
         let r = (pct * n).div_ceil(100).max(1).min(n) as u32;
         r.max(self.floor)
     }
@@ -291,6 +306,8 @@ pub(crate) fn stage(data: &Data, s: &mut ConfigSet, plan: Option<Plan>, now: u64
         floor,
         base: BTreeMap::new(),
         down: Default::default(),
+        passed: Default::default(),
+        silent: Vec::new(),
     });
     if let Some(r) = s.rollout.as_mut() {
         r.note(data, &s.plugin);
@@ -311,8 +328,10 @@ fn plugin_run(status: &Value, name: &str) -> Option<(String, u64)> {
 
 /// One step of a running staged rollout: halts it when a reached device
 /// refused the revision or its plugin crashed after it; once every
-/// reached device online has applied it and `soak` has passed, the next
-/// wave starts (or the rollout is done). Returns the events.
+/// reached device online has applied it and those that did have reported
+/// again after `soak`, the next wave starts (or the rollout is done). One
+/// that went offline after it was sent the revision holds the wave, and halts the
+/// rollout [`SILENT`] seconds later. Returns the events.
 pub(crate) fn advance(data: &Data, s: &mut ConfigSet, now: u64) -> Vec<(&'static str, String)> {
     let mut ev = Vec::new();
     let Some(mut r) = s.staged().filter(|r| r.state == Stage::Running).cloned() else {
@@ -323,7 +342,8 @@ pub(crate) fn advance(data: &Data, s: &mut ConfigSet, now: u64) -> Vec<(&'static
     let waves = r.plan.waves.len();
     let mut halt = None;
     let mut blocked = false;
-    let mut applied = 0;
+    let mut applied = Vec::new();
+    r.silent.clear();
     let reached: Vec<String> = r.rank.keys().filter(|id| r.reaches(id)).cloned().collect();
     for id in &reached {
         let Some(d) = data.devices.get(id).filter(|d| !d.revoked) else {
@@ -335,7 +355,7 @@ pub(crate) fn advance(data: &Data, s: &mut ConfigSet, now: u64) -> Vec<(&'static
                 halt.get_or_insert(format!("{} refused it: {err}", d.name));
             }
             ("applied", ..) => {
-                applied += 1;
+                applied.push((id, d.name.as_str(), online));
                 if let Some((state, n)) = plugin_run(&d.status, &s.plugin) {
                     let b = *r.base.entry(id.clone()).or_insert(n);
                     let crashed = n.saturating_sub(b);
@@ -351,10 +371,44 @@ pub(crate) fn advance(data: &Data, s: &mut ConfigSet, now: u64) -> Vec<(&'static
             // The plugin is not installed there: nothing to wait for.
             ("pending", ..) if reported(d, &s.id).is_some_and(|x| x.1 == "waiting") => {}
             ("pending", ..) if online => blocked = true,
+            // It was sent the revision and never reported again: maybe the
+            // revision is what cut it off. One offline since before, or
+            // with its maintenance window closed then, was not sent it.
+            ("pending", ..) if !r.passed.contains(id) => {
+                let heard = data.heard(id);
+                if r.reached_at(id).is_some_and(|t| heard >= t)
+                    && crate::windows::allowed(data, d, heard)
+                {
+                    if r.silent.len() < 10 {
+                        r.silent.push(d.name.clone());
+                    }
+                    if now >= heard + SILENT {
+                        halt.get_or_insert(format!("{} went silent after the change", d.name));
+                    }
+                }
+            }
             _ => {}
         }
     }
     r.updated = now;
+    let due = r.ok_since + r.plan.soak;
+    if halt.is_none() && !blocked && r.ok_since > 0 && r.plan.soak > 0 && now >= due {
+        for (id, name, online) in &applied {
+            if r.passed.contains(*id) {
+                continue;
+            }
+            if data.heard(id) >= due {
+                r.passed.insert((*id).clone());
+                continue;
+            }
+            if r.silent.len() < 10 {
+                r.silent.push(name.to_string());
+            }
+            if !online && now >= due + SILENT {
+                halt.get_or_insert(format!("{name} went silent after the change"));
+            }
+        }
+    }
     if let Some(why) = halt {
         r.state = Stage::Halted;
         ev.push((
@@ -362,13 +416,13 @@ pub(crate) fn advance(data: &Data, s: &mut ConfigSet, now: u64) -> Vec<(&'static
             format!("{what}: halted in wave {}/{waves}: {why}", r.wave + 1),
         ));
         r.reason = why;
-    } else if blocked || applied == 0 {
+    } else if blocked || applied.is_empty() {
         r.ok_since = 0;
     } else {
         if r.ok_since == 0 {
             r.ok_since = now;
         }
-        if now.saturating_sub(r.ok_since) >= r.plan.soak {
+        if now.saturating_sub(r.ok_since) >= r.plan.soak && r.silent.is_empty() {
             if r.wave + 1 >= waves || r.reach() as usize >= r.rank.len() {
                 r.state = Stage::Done;
                 ev.push((
@@ -822,7 +876,7 @@ impl App {
                 "max_restarts": r.plan.max_restarts, "wave": r.wave, "state": r.state,
                 "reason": r.reason, "started": r.started, "updated": r.updated,
                 "ok_since": r.ok_since, "waves_at": r.waves_at, "reach": r.reach(),
-                "total": r.rank.len(),
+                "total": r.rank.len(), "silent": r.silent,
             });
         }
         if full {
@@ -1171,6 +1225,15 @@ impl App {
                 r.base.clear();
                 r.down.clear();
                 r.note(&tx.data, &s.plugin);
+                // Resuming accepts the devices offline now.
+                r.silent.clear();
+                let gone: Vec<String> = r
+                    .rank
+                    .keys()
+                    .filter(|id| r.reaches(id) && !tx.data.live.get(*id).is_some_and(|l| l.online))
+                    .cloned()
+                    .collect();
+                r.passed.extend(gone);
             }
             let msg = format!(
                 "{} {}/{} rev {}: {action}d at wave {}/{}",
@@ -1568,6 +1631,7 @@ mod tests {
                     "configs": {id.as_str(): {"rev": rev, "state": "applied"}},
                     "plugins": [{"name": "meter", "state": state, "restarts": restarts}],
                 });
+                d.last_seen = app.now();
                 tx.put(d).unwrap();
             })
         };
@@ -1622,7 +1686,34 @@ mod tests {
         app.clock.store(t0 + 59, Ordering::Relaxed);
         app.configs_tick();
         assert_eq!(on(2).len(), 1);
+        // The soak is over, but its last word is from before: wait.
         app.clock.store(t0 + 60, Ordering::Relaxed);
+        app.configs_tick();
+        assert_eq!(on(2).len(), 1);
+        let v = call("GET", &["configs", &id], Value::Null).1;
+        assert_eq!(v["rollout"]["silent"], json!([wave1[0]]), "{v}");
+        // Offline for ten minutes more: halted, the others are spared.
+        app.store
+            .update(|tx| tx.data.live.get_mut(&wave1[0]).unwrap().online = false);
+        app.clock.store(t0 + 60 + SILENT, Ordering::Relaxed);
+        app.configs_tick();
+        assert_eq!(on(2).len(), 1);
+        let v = call("GET", &["configs", &id], Value::Null).1;
+        assert_eq!(v["rollout"]["state"], "halted", "{v}");
+        assert!(v["rollout"]["reason"].as_str().unwrap().contains("silent"));
+        // It is back, resumed, and reports after the soak: the next wave.
+        app.store
+            .update(|tx| tx.data.live.get_mut(&wave1[0]).unwrap().online = true);
+        let (s, _) = call(
+            "POST",
+            &["configs", &id, "rollout"],
+            json!({"action": "resume"}),
+        );
+        assert_eq!(s, 200);
+        app.configs_tick();
+        let t0 = t0 + SILENT + 60;
+        app.clock.store(t0 + 60, Ordering::Relaxed);
+        report_as(&wave1[0], 2, 0, "backoff");
         app.configs_tick();
         let wave2 = on(2);
         assert_eq!(wave2.len(), 5);
@@ -1643,6 +1734,23 @@ mod tests {
         for d in &wave2 {
             report(d, 2, 0);
         }
+        app.configs_tick();
+        // One of the second wave got it (heard after the wave started) and
+        // is gone before it reported it: the wave is held.
+        let gone = wave2.iter().find(|d| **d != wave1[0]).unwrap();
+        app.store.update(|tx| {
+            let mut d = tx.data.devices[gone].clone();
+            d.status["configs"][&id]["rev"] = json!(1);
+            tx.put(d).unwrap();
+            tx.data.live.get_mut(gone).unwrap().online = false;
+        });
+        app.configs_tick();
+        let v = call("GET", &["configs", &id], Value::Null).1;
+        assert_eq!(v["rollout"]["state"], "running", "{v}");
+        assert_eq!(v["rollout"]["silent"], json!([gone]), "{v}");
+        app.store
+            .update(|tx| tx.data.live.get_mut(gone).unwrap().online = true);
+        report(gone, 2, 0);
         app.configs_tick();
         // The plugin crashes on one device of the second wave: halted.
         report(&wave2[3], 2, 1);
@@ -1671,7 +1779,8 @@ mod tests {
             1,
             "{kinds:?}"
         );
-        assert_eq!(kinds.iter().filter(|k| *k == "config.halted").count(), 1);
+        // The silent device and the crash.
+        assert_eq!(kinds.iter().filter(|k| *k == "config.halted").count(), 2);
         // A fix in waves keeps those reached; the rest still have rev 1.
         let (s, v) = call(
             "POST",

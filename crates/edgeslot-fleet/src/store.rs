@@ -198,6 +198,9 @@ pub struct Live {
 pub struct Data {
     /// The SHA-256 of the last event line written (the next one's `prev`).
     pub last_event: String,
+    /// Devices pinned by a rollout whose next heartbeat has not come yet:
+    /// they do not know the pin (memory only).
+    pub pin_unsent: std::collections::BTreeSet<String>,
     /// Lines in the kept event files (faz-27/04: the count an anchor signs).
     pub event_lines: u64,
     pub tokens: BTreeMap<String, Token>,
@@ -227,6 +230,15 @@ pub struct Data {
     pub reports: BTreeMap<String, crate::monthly::Frozen>,
     /// Each device's last days (faz-33/03).
     pub dev_days: crate::devdays::DevMap,
+}
+
+impl Data {
+    /// When a device's last heartbeat arrived (its record survives a
+    /// restart of the server, `live` does not).
+    pub fn heard(&self, id: &str) -> u64 {
+        let rec = self.devices.get(id).map_or(0, |d| d.last_seen);
+        self.live.get(id).map_or(rec, |l| l.last_seen.max(rec))
+    }
 }
 
 /// One point of the dashboard's history.

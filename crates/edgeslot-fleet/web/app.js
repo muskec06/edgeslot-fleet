@@ -677,6 +677,7 @@ function evIcon(kind) {
   if (kind === "plugin.recovered") return "check";
   if (kind.startsWith("enroll") || kind === "device.enroll") return "key";
   if (kind === "device.revoke") return "ban";
+  if (kind === "device.key_error") return "alert";
   if (kind.startsWith("token") || kind.startsWith("session")) return "user";
   if (kind === "device.version") return "box";
   if (kind === "server.start") return "server";
@@ -757,6 +758,7 @@ function overviewView() {
             <section class="card"><div class="card-h"><h2>Last 24 hours</h2><a class="right btn ghost" href="#/rollouts">Rollouts</a></div><div class="card-b" id="day"></div></section>
             <section class="card"><div class="card-h"><h2>Runtime versions</h2></div><div class="card-b" id="versions"></div></section>
             <section class="card"><div class="card-h"><h2>Agent versions</h2></div><div class="card-b" id="agents"></div></section>
+            <section class="card"><div class="card-h"><h2>Trusted release keys</h2></div><div class="card-b" id="keys"></div></section>
             <section class="card"><div class="card-h"><h2>Architectures</h2></div><div class="card-b" id="arches"></div></section>
           </div>
         </div>`;
@@ -803,6 +805,10 @@ function overviewView() {
       $("#day").innerHTML = dayStats(s.last_24h || {});
       $("#versions").innerHTML = meterList(s.versions, s.devices, "No devices yet.");
       $("#agents").innerHTML = meterList(s.agents, s.devices, "No devices yet.");
+      const nk = s.key_errors || 0;
+      $("#keys").innerHTML =
+        meterList(s.trusted_keys, s.devices, "No devices yet.") +
+        (nk ? `<div class="faint">${nk} device${nk === 1 ? "" : "s"} could not apply the repository's key list</div>` : "");
       $("#arches").innerHTML = meterList(s.arches, s.devices, "No devices yet.");
       $("#ov-events").innerHTML = timeline(ev.events, nameOf);
       applyWidths($("#view"));
@@ -1216,7 +1222,7 @@ function deviceView(id) {
         .filter(([, x]) => x.update && x.update !== "ok")
         .map(([n, x]) => `${n} ${x.tried || ""} ${x.update.replace("_", " ")}`);
       $("#d-tiles").innerHTML = [
-        ["server", "Runtime", d.version || "—", [`agent ${d.agent || "—"}`, d.arch, `channel ${d.channel}`, ...notKept].filter(Boolean).join(" · ")],
+        ["server", "Runtime", d.version || "—", [`agent ${d.agent || "—"}`, d.arch, `channel ${d.channel}`, ...notKept, s.trusted_keys ? `trusts key${s.trusted_keys.length === 1 ? "" : "s"} ${s.trusted_keys.join(", ")}` : "", s.key_error ? `key list not applied: ${s.key_error}` : ""].filter(Boolean).join(" · ")],
         ["clock", "Uptime", dur(s.uptime), `heartbeat every ${d.every || "—"} s${winFoot(d)}`],
         ["memory", "Memory used", mb(s.mem_kb), memTotal ? `of ${mb(memTotal)} (${pct(s.mem_kb, memTotal)}%)` : ""],
         ["box", "Plugins", `${(s.plugins || []).length}`, d.problems.length ? `${d.problems.length} need attention` : "all healthy"],
@@ -2146,7 +2152,7 @@ function cfStaged(c) {
           (w, i) => `<li class="wave ${st(i)}"><div class="wave-dot">${icon(st(i) === "done" ? "check" : st(i) === "halted" ? "x" : st(i) === "active" ? "rocket" : st(i) === "paused" ? "pause" : "clock")}</div>
           <div class="wave-t">Wave ${i + 1} · ${w}%</div>
           <div class="k">${n(w)} device${n(w) === 1 ? "" : "s"} · ${label[st(i)]}</div>
-          <div class="k">${r.waves_at[i] ? `started ${ago(r.waves_at[i])}` : ""}${i === r.wave && left != null ? ` · next in ${dur(left)}` : ""}</div></li>`,
+          <div class="k">${r.waves_at[i] ? `started ${ago(r.waves_at[i])}` : ""}${i === r.wave && left != null ? ((r.silent || []).length ? ` · waiting for a heartbeat from ${h(r.silent.join(", "))}` : ` · next in ${dur(left)}`) : ""}</div></li>`,
         )
         .join("")}</ol>
       ${acts.length ? `<div class="ro-acts mt">${acts.map(([a, l, k, ic]) => `<button class="btn ${k}" data-wact="${a}">${icon(ic)}${l}</button>`).join("")}</div>` : ""}
