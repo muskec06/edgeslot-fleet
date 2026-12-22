@@ -59,7 +59,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00-arm64-vmde-ilk-kullanici](steps/faz-37/00-arm64-vmde-ilk-kullanici.md) | tamam | (cb57f8c) |
-| [01-tls-onunde-sunucu](steps/faz-37/01-tls-onunde-sunucu.md) | tamam | (bu commit) |
+| [01-tls-onunde-sunucu](steps/faz-37/01-tls-onunde-sunucu.md) | tamam | (9bb48cd) |
 | [02-oci-anahtar-listesi](steps/faz-37/02-oci-anahtar-listesi.md) | bekliyor |  |
 | [03-faz37-kapisi](steps/faz-37/03-faz37-kapisi.md) | bekliyor |  |
 
@@ -79,7 +79,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-37/01-tls-onunde-sunucu — tamam (bu commit)
+### faz-37/01-tls-onunde-sunucu — tamam (9bb48cd)
 - Ne var: docs/FLEET.md "TLS in front of the server": özel CA, 90 günlük sertifika, nginx vekili, cihazda CA, yenileme; dört yeni `vm-check` bloğu (fleet-ca, fleet-cert, fleet-tls, fleet-device-ca). vm_first_user.py filo bölümünü artık `https://fleet.example` ile koşar
 - Sınandı (Debian 12 VM, x86_64 + arm64, 21/21): bilinmeyen CA reddedilir, http → https, çerez `Secure`, 8640 dışarı kapalı, ajan düz http uyarısı vermez; süresi dolan sertifikada edgeslotd ve ajan çalışır, yenilemeden sonra cihaz kendiliğinden döner (`--every 30` ile 7–10 s; varsayılan 300 s'de en çok bir tur)
 - Belgeye giren sınır: Debian nginx'i çekirdek başına 768 bağlantı, bekleyen cihaz 2 bağlantı tutar (hesapla ~380 cihaz); blok 10000'e çıkarır. nginx arkasında çok cihazla yük ölçülmedi
