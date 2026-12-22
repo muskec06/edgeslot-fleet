@@ -60,7 +60,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-arm64-vmde-ilk-kullanici](steps/faz-37/00-arm64-vmde-ilk-kullanici.md) | tamam | (cb57f8c) |
 | [01-tls-onunde-sunucu](steps/faz-37/01-tls-onunde-sunucu.md) | tamam | (9bb48cd) |
-| [02-oci-anahtar-listesi](steps/faz-37/02-oci-anahtar-listesi.md) | tamam | (bu commit) |
+| [02-oci-anahtar-listesi](steps/faz-37/02-oci-anahtar-listesi.md) | tamam | (38b7d32) |
 | [03-faz37-kapisi](steps/faz-37/03-faz37-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -79,7 +79,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-37/02-oci-anahtar-listesi — tamam (bu commit)
+### faz-37/02-oci-anahtar-listesi — tamam (38b7d32)
 - Ne var (açık 0597ed9): `edgeslot repo keys oci://...`; ajan listeyi kayıt deposundan da okur. Yer `<ns>/edgeslot-index:keys` (adımdaki ayrı `edgeslot-keys` deposu değil, D-232); metin + imza tek manifest yazımıyla değişir
 - Sınandı (x86, gerçek ikililer, `registry:2`): `key_handover_check.py --oci` 8/8, HTTP yolu 8/8; crate testi `a_registry_namespace_carries_the_key_list` (eski liste, yerine konan indeks, kaldırılan liste reddedilir; listesiz depo bir şey değiştirmez) → edgeslot:results/2026-12-22-key-handover-oci.json
 - `--oci` koşusu check.sh'ta değil (docker ister); crate testi check.sh'ta
