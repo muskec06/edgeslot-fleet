@@ -16,7 +16,7 @@ edgeslot-fleet serve --listen 127.0.0.1:8640 --data /var/lib/edgeslot-fleet
 ```
 
 The server speaks plain HTTP/1.1. In production put it behind a TLS
-reverse proxy (Caddy, nginx) and expose only that. The first line it
+reverse proxy ("TLS in front of the server" below) and expose only that. The first line it
 prints on stdout names the address it listens on (`--listen 127.0.0.1:0`
 picks a free port).
 
@@ -72,6 +72,118 @@ the service starts, survives a reboot, comes back after SIGKILL
 (`Restart=always`), serves a device's one-command install in the same
 machine, upgrades with a backup of an unmarked folder and is removed by
 `--uninstall --purge` with its user.
+
+### TLS in front of the server
+
+The server itself speaks plain HTTP on 127.0.0.1; devices and browsers
+reach it as `https://<name>` through a proxy on the same machine. With a
+public name and ports 80 and 443 reachable from the internet,
+packaging/Caddyfile.example is meant to be enough: Caddy gets and renews
+the certificate, and devices trust it already (not tried here: it needs
+the internet). The rest of this section is
+nginx from Debian, with a certificate from any source or from a CA of
+your own (a closed network). `--public-url` of the server and `FLEET` of
+the devices are then `https://` plus that name, which the devices must be
+able to resolve.
+
+**A CA of your own** (skip it with a certificate from a public CA). Once,
+best on a machine other than the server, because whoever has
+`fleet-ca.key` can pose as any https site to every device that trusts it:
+
+<!-- vm-check fleet-ca -->
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+    -subj "/CN=Edgeslot fleet CA" -addext keyUsage=critical,keyCertSign,cRLSign \
+    -keyout fleet-ca.key -out fleet-ca.crt
+```
+
+The server's certificate, 90 days (for an address instead of a name write
+`IP:` for `DNS:`). With the CA on another machine, copy `fleet.key` and
+`fleet.crt` to the server and run the last line there:
+
+<!-- vm-check fleet-cert -->
+```sh
+NAME=fleet.example
+openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+    -subj "/CN=$NAME" -keyout fleet.key -out fleet.csr
+printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$NAME" >fleet.ext
+openssl x509 -req -in fleet.csr -CA fleet-ca.crt -CAkey fleet-ca.key -CAcreateserial \
+    -days 90 -extfile fleet.ext -out fleet.crt
+sudo install -D -m 600 -t /etc/nginx/tls fleet.key fleet.crt
+```
+
+**nginx**, on the server's machine:
+
+<!-- vm-check fleet-tls -->
+```sh
+NAME=fleet.example
+sudo apt-get install -y nginx
+sudo tee /etc/nginx/sites-available/edgeslot-fleet >/dev/null <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $NAME;
+    return 301 https://\$host\$request_uri;
+}
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name $NAME;
+    ssl_certificate /etc/nginx/tls/fleet.crt;
+    ssl_certificate_key /etc/nginx/tls/fleet.key;
+    location / {
+        proxy_pass http://127.0.0.1:8640;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+    }
+}
+EOF
+sudo ln -sf ../sites-available/edgeslot-fleet /etc/nginx/sites-enabled/edgeslot-fleet
+sudo sed -i -e 's/^worker_processes .*/worker_processes auto; worker_rlimit_nofile 20000;/' \
+    -e 's/worker_connections [0-9]*;/worker_connections 10000;/' /etc/nginx/nginx.conf
+sudo nginx -t
+sudo systemctl reload-or-restart nginx
+```
+
+The `sed` raises Debian's limit of 768 connections per worker: every
+device holds one waiting request, which is two connections in nginx, so
+the default stops near 380 devices per CPU core. The two `X-Forwarded`
+headers make the session cookie `Secure` and count failed logins per
+client instead of per proxy.
+
+**Devices** trust a public CA already. With your own, copy `fleet-ca.crt`
+(never the `.key`) to the device before the install command; browsers
+that open the panel need it too:
+
+<!-- vm-check fleet-device-ca -->
+```sh
+sudo install -D -m 644 fleet-ca.crt /usr/local/share/ca-certificates/edgeslot-fleet-ca.crt
+sudo update-ca-certificates
+```
+
+The agent uses the system's `curl`, so the system's trust store is all it
+needs. A device that does not trust the certificate refuses the server
+and keeps running what it has.
+
+**Renewal.** Nothing renews a certificate of your own CA by itself, and an
+expired one cuts every device off until it is replaced: plugins keep
+running, and each device comes back on its own at its next round (`--every`,
+300 s by default). Repeat the certificate block
+well before the 90 days end, then `sudo systemctl reload nginx`; the
+devices need nothing, because they trust the CA and not the certificate.
+`openssl x509 -enddate -noout -in /etc/nginx/tls/fleet.crt` prints the
+end; put that date in a calendar or a monitor. With certbot, point the two
+`ssl_certificate` lines at `/etc/letsencrypt/live/<name>/` and reload nginx
+from its deploy hook (certbot is not tried here: it needs the internet).
+The device clock matters as well: a board without a battery clock must
+have the time (NTP) before https works.
+
+These blocks run in the VM of scripts/vm_first_user.py (faz-37/01): a
+device installs and enrolls over https, refuses the server while its
+certificate is expired, and reports again after the renewal.
 
 ### Upgrading
 

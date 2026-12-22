@@ -8,18 +8,20 @@ than copied by hand:
   install       edgeslot:README.md   install.sh from a release URL, --with-examples
   example       edgeslot:README.md   simulator + MQTT broker: three readings arrive
   fleet-server  docs/FLEET.md        install_fleet.sh from a release URL
-  fleet-device  docs/FLEET.md        a device joins with the panel's command
+  fleet-ca, fleet-cert, fleet-tls, fleet-device-ca
+                docs/FLEET.md        nginx with a certificate of an own CA (faz-37/01)
+  fleet-device  docs/FLEET.md        a device joins with the panel's command, over https
 
 Only the variable lines of a block are changed (RELEASE=, FLEET=, REPO=,
-TOKEN=, SERVER_KEY=): the release URLs point at release folders the host
+NAME=, TOKEN=, SERVER_KEY=): the release URLs point at release folders the host
 builds and serves (release.sh and release_fleet.sh with a throwaway key
 named edgeslot-release), the fleet server is the one installed in the same
-VM, and the enrollment token and server key come from the API call behind
+VM (https://fleet.example, a name in its /etc/hosts), and the enrollment token and server key come from the API call behind
 the panel's Enrollment page. Between the standalone install and the fleet
 part the VM runs `install.sh --uninstall --purge`.
 
 The VM has no internet: the packages the blocks install with apt
-(mosquitto, mosquitto-clients) are in the root file system already, so
+(mosquitto, mosquitto-clients, nginx) are in the root file system already, so
 `apt-get install` only finds them installed. The VM is x86_64 or, with
 --arch aarch64, Debian arm64 on qemu's `virt` machine (faz-37/00); both are
 qemu TCG without KVM: timings are emulated, not board numbers.
@@ -56,11 +58,13 @@ ARCHS = {
                 "cache": "edgeslot-vm-debian-first-arm64",
                 "qemu": ["qemu-system-aarch64", "-M", "virt", "-accel", "tcg,thread=multi", "-cpu", "cortex-a53"]},
 }
-FLEET = "http://127.0.0.1:8640"
+NAME = "fleet.example"
+FLEET = f"https://{NAME}"
 MARK = re.compile(r"^<!-- vm-check ([a-z-]+) -->$")
-VARS = re.compile(r"^(RELEASE|FLEET|REPO|TOKEN|SERVER_KEY)=")
+VARS = re.compile(r"^(RELEASE|FLEET|REPO|NAME|TOKEN|SERVER_KEY)=")
 BLOCKS = {"install": "README.md", "example": "README.md",
-          "fleet-server": "docs/FLEET.md", "fleet-device": "docs/FLEET.md"}
+          "fleet-server": "docs/FLEET.md", "fleet-ca": "docs/FLEET.md", "fleet-cert": "docs/FLEET.md",
+          "fleet-tls": "docs/FLEET.md", "fleet-device-ca": "docs/FLEET.md", "fleet-device": "docs/FLEET.md"}
 
 GUEST = r"""#!/bin/sh
 # Runs once at boot (edgeslot-gate.service) as root; the blocks run as `edge`.
@@ -94,9 +98,18 @@ say "uninstall rc=$? edgeslotd=$(systemctl is-active edgeslotd) lib=$([ -e /var/
 set -- $(block fleet-server 900); say "server rc=$1 ms=$2 active=$(systemctl is-active edgeslot-fleet) tokens=$(grep -c '^first admin token' /gate/fleet-server.log)"
 log /gate/fleet-server.log
 admin=$(sed -n 's/^first admin token (shown once; keep it): //p' /gate/fleet-server.log)
+
+# TLS in front: own CA, certificate, nginx, and the CA on the "device".
+served() { echo | openssl s_client -connect @NAME@:443 -servername @NAME@ 2>/dev/null | openssl x509 -noout -serial 2>/dev/null; }
+for b in fleet-ca fleet-cert fleet-tls; do set -- $(block $b 300); say "$b rc=$1 ms=$2"; log /gate/$b.log; done
+i=0; while [ -z "$(served)" ] && [ $i -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
+curl -sS @FLEET@/healthz >/gate/untrusted.log 2>&1; before=$?
+set -- $(block fleet-device-ca 300); say "fleet-device-ca rc=$1 ms=$2 curl_before=$before"; log /gate/fleet-device-ca.log
 i=0; while ! curl -fsS @FLEET@/healthz >/dev/null 2>&1 && [ $i -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
 api() { curl -fsS -H "Authorization: Bearer $admin" -H 'Content-Type: application/json' "$@"; }
 say "panel healthz=$(curl -fsS @FLEET@/healthz >/dev/null && echo yes || echo no) signin=$(api @FLEET@/api/v1/info >/dev/null && echo yes || echo no)"
+
+say "tls redirect=$(curl -s -o /dev/null -w '%{http_code}:%{redirect_url}' http://@NAME@/healthz) cookie=$(curl -sS -D - -o /dev/null -H 'Content-Type: application/json' -d "{\"token\":\"$admin\"}" @FLEET@/api/v1/session | grep -i '^set-cookie:' | grep -q '; Secure' && echo secure || echo plain) direct=$(curl -s -m 5 -o /dev/null http://@NAME@:8640/healthz && echo open || echo closed)"
 
 # What the Enrollment page does when the user adds a token.
 answer=$(api -d '{"name":"first","labels":{}}' @FLEET@/api/v1/enroll-tokens)
@@ -107,6 +120,32 @@ sed -i "s|^TOKEN=.*|TOKEN=$token|; s|^SERVER_KEY=.*|SERVER_KEY=$key|" /gate/flee
 
 set -- $(block fleet-device 900); say "device rc=$1 ms=$2"; log /gate/fleet-device.log
 say "devicestate edgeslotd=$(systemctl is-active edgeslotd) agent=$(systemctl is-active edgeslot-agent) listed=$(api @FLEET@/api/v1/devices | grep -q '"name":"gw-01"' && echo yes || echo no)"
+say "agentlog url=$(grep -q -- '--fleet @FLEET@' /etc/systemd/system/edgeslot-agent.service && echo https || echo other) plain_http=$( (journalctl -u edgeslot-agent --no-pager; cat /gate/fleet-device.log) | grep -c 'is plain http')"
+
+# The certificate runs out (the block's files signed again for 0 days), then
+# is renewed with the block and a reload; nobody touches the device then. It
+# comes back at its next round: every 30 s here rather than 300 s, to wait less.
+sed -i 's/--every 300/--every 30/' /etc/systemd/system/edgeslot-agent.service; systemctl daemon-reload
+seen() { curl -fsSk -H "Authorization: Bearer $admin" @FLEET@/api/v1/devices | sed -n 's/.*"last_seen":\([0-9]*\).*/\1/p'; }
+swap() {  # reload nginx and wait until it serves another certificate
+    old=$(served); "$@"; rc=$?; systemctl reload nginx
+    i=0; while [ "$(served)" = "$old" ] && [ $i -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
+    [ "$(served)" != "$old" ]
+}
+expire() {
+    (cd /home/edge && openssl x509 -req -in fleet.csr -CA fleet-ca.crt -CAkey fleet-ca.key -CAcreateserial \
+        -days 0 -extfile fleet.ext -out /etc/nginx/tls/fleet.crt) >/dev/null 2>&1
+}
+renew() { set -- $(block fleet-cert 300); return "$1"; }
+swap expire; sleep 3; curl -sS @FLEET@/healthz >/gate/expired.log 2>&1; code=$?
+systemctl restart edgeslot-agent; sleep 20
+say "expired every=$(grep -o -- '--every [0-9]*' /etc/systemd/system/edgeslot-agent.service | cut -d' ' -f2) curl=$code named=$(grep -q 'expired' /gate/expired.log && echo yes || echo no) edgeslotd=$(systemctl is-active edgeslotd) agent=$(systemctl is-active edgeslot-agent) quiet_s=$(( $(date +%s) - $(seen) ))"
+swap renew && changed=yes || changed=no
+t=$(date +%s); t0=$(ms)
+i=0; while [ "$(seen)" -lt "$t" ] 2>/dev/null && [ $i -lt 180 ]; do sleep 1; i=$((i + 1)); done
+s=$(seen)
+say "renew rc=$rc changed=$changed reported=$([ "${s:-0}" -ge "$t" ] && echo yes || echo no) back_ms=$(( $(ms) - t0 ))"
+journalctl -u edgeslot-agent --no-pager > /gate/agent.log; log /gate/agent.log
 say "DONE"
 systemctl poweroff
 """
@@ -144,7 +183,8 @@ def fill(lines, values):
         got.append(ln)
     text = "\n".join(got) + "\n"
     for ln in got:
-        if not VARS.match(ln) and re.search(r"https?://", ln):
+        # The server's own loopback address and the shell's or nginx's variables are inside.
+        if not VARS.match(ln) and re.search(r"https?://(?!127\.0\.0\.1:|\\?\$)", ln):
             sys.exit(f"vm_first_user: a block line names a URL of its own: {ln}")
     return text
 
@@ -173,14 +213,15 @@ def rootfs(arch):
     """Debian 12 minbase with systemd, a kernel, sudo and what the blocks install (cached)."""
     d = os.path.join(tempfile.gettempdir(), arch["cache"])
     base = os.path.join(d, "rootfs")
-    if not glob.glob(os.path.join(base, "boot", "vmlinuz-*")):
+    # A root cached before nginx was in the list is built again.
+    if not glob.glob(os.path.join(base, "boot", "initrd.img-*")) or not os.path.exists(f"{base}/usr/sbin/nginx"):
         os.makedirs(d, exist_ok=True)
         if any(ln.split()[1].startswith(base + "/") for ln in open("/proc/mounts")):
             sys.exit(f"vm_first_user: an interrupted debootstrap left mounts under {base}; unmount them first")
         shutil.rmtree(base, ignore_errors=True)  # fixed name under the cache folder
         print("vm_first_user: building the Debian root file system (debootstrap)", file=sys.stderr)
         include = ("--include=systemd,systemd-sysv,udev,linux-image-" + arch["deb"] + ",iproute2,ca-certificates,"
-                   "curl,passwd,sudo,procps,mosquitto,mosquitto-clients")
+                   "curl,passwd,sudo,procps,mosquitto,mosquitto-clients,openssl,nginx")
         if arch["deb"] == "arm64":
             binfmt_arm64(d)
         V.run(["debootstrap", f"--arch={arch['deb']}", "--variant=minbase", include,
@@ -229,7 +270,8 @@ def main():
         # As the Debian installer writes it (debootstrap leaves none): `localhost`
         # is what mosquitto_sub connects to by default.
         V.write(guest, "/etc/hosts", "127.0.0.1\tlocalhost\n127.0.1.1\tedgeslot-first-vm\n"
-                "::1\tlocalhost ip6-localhost ip6-loopback\n")
+                "::1\tlocalhost ip6-localhost ip6-loopback\n"
+                f"10.0.2.15\t{NAME}\n")  # the VM's own address on qemu's user network
         V.write(guest, "/etc/systemd/network/10-wired.network", "[Match]\nName=en* eth*\n\n[Network]\nDHCP=yes\n")
         wants = "/etc/systemd/system/multi-user.target.wants"
         V.link(guest, f"{wants}/systemd-networkd.service", "/lib/systemd/system/systemd-networkd.service")
@@ -240,9 +282,11 @@ def main():
         V.link(guest, f"{wants}/edgeslot-gate.service", "/etc/systemd/system/edgeslot-gate.service")
         V.write(guest, "/etc/sudoers.d/edge", "edge ALL=(ALL) NOPASSWD: ALL\n", 0o440)
         V.write(guest, "/gate/guest.sh", GUEST.replace("@HOST@", host).replace("@FLEET@", FLEET)
+                .replace("@NAME@", NAME)
                 .replace("/dev/ttyS0", f"/dev/{console}"), 0o755)
         values = {"install": {"RELEASE": f"{host}/rel"}, "example": {},
                   "fleet-server": {"RELEASE": f"{host}/fleet", "FLEET": FLEET, "REPO": f"{host}/repo/"},
+                  "fleet-ca": {}, "fleet-cert": {"NAME": NAME}, "fleet-tls": {"NAME": NAME}, "fleet-device-ca": {},
                   "fleet-device": {"FLEET": FLEET, "TOKEN": "", "SERVER_KEY": ""}}
         for name, body in marked.items():
             V.write(guest, f"/gate/{name}.sh", fill(body, values[name]), 0o644)
@@ -299,13 +343,24 @@ def main():
         "fleet_server_block_ok": g("server", "rc") == "0" and g("server", "active") == "active"
         and g("server", "tokens") == "1",
         "panel_answers_admin_token": g("panel", "healthz") == "yes" and g("panel", "signin") == "yes",
+        "tls_blocks_ok": all(g(b, "rc") == "0" for b in ("fleet-ca", "fleet-cert", "fleet-tls", "fleet-device-ca")),
+        "unknown_ca_refused": g("fleet-device-ca", "curl_before") == "60",
+        "http_redirects_to_https": g("tls", "redirect") == f"301:{FLEET}/healthz",
+        "session_cookie_secure": g("tls", "cookie") == "secure",
+        "server_only_behind_proxy": g("tls", "direct") == "closed",
         "enrollment_token_and_key": g("enroll", "token") == "yes" and g("enroll", "server_key") == "yes",
         "fleet_device_block_ok": g("device", "rc") == "0",
         "device_enrolled": g("devicestate", "listed") == "yes" and g("devicestate", "edgeslotd") == "active"
         and g("devicestate", "agent") == "active",
+        "agent_on_https_without_warning": g("agentlog", "url") == "https" and g("agentlog", "plain_http") == "0",
+        "expired_refused_device_keeps_running": g("expired", "curl") == "60" and g("expired", "named") == "yes"
+        and g("expired", "edgeslotd") == "active" and g("expired", "agent") == "active"
+        and g("expired", "every") == "30" and int(g("expired", "quiet_s", 0)) >= 20,
+        "renewed_certificate_device_reports": g("renew", "rc") == "0" and g("renew", "changed") == "yes"
+        and g("renew", "reported") == "yes",
         "done": "DONE" in at,
     }
-    res = {"step": "faz-36/01-temiz-makinede-ilk-kurulum",
+    res = {"step": "faz-37/01-tls-onunde-sunucu",
            "distro": "Debian 12 (systemd), user `edge` with sudo, no internet in the VM",
            "arch": a.arch,
            "machine": f"{arch['qemu'][0]} TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
@@ -313,7 +368,8 @@ def main():
            "blocks": {n: {"file": f"edgeslot:{BLOCKS[n]}" if BLOCKS[n] == "README.md" else BLOCKS[n],
                           "lines": len(b)} for n, b in marked.items()},
            "seconds": {"to_boot_script": round(boot_seen, 1) if boot_seen else None, "total": round(total, 1)},
-           "emulated_ms": {k: int(g(k, "ms", 0) or 0) for k in ("install", "example", "server", "device")},
+           "emulated_ms": {k: int(g(k, "ms", 0) or 0) for k in ("install", "example", "server", "fleet-ca", "fleet-cert",
+                                                               "fleet-tls", "fleet-device-ca", "device")},
            "checks": checks, "passed": all(checks.values()),
            "console": [ln for ln in lines if not ln.startswith("@@ log:")]}
     text = json.dumps(res, indent=2, ensure_ascii=False)

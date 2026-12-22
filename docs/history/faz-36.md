@@ -37,3 +37,11 @@
 - Ölçüm (x86, VM'ler öykünülmüş): kapı 45/45; ilk koşuda bulk_events (1000 cihaz 1017–1122 ms / <1000) ve config_waves (3. dalga çökme görülmeden başladı) yük altında düştü, yeniden koşuda geçti (results/2026-12-18-gate-faz36.json `rerun`); yedek nabzı 48,3 ms
 - Karar: D-230 (devam; Faz 37; yayın kullanıcıya yeniden soruldu)
 - Açık/sorun: zamanlama kontrolleri sınırda (toplu değişiklik 998 ms, yedek nabzı 48 ms); test soak'ı çökme algılamasından kısa kalabiliyor
+
+### faz-36/04-inceleme-duzeltmeleri — tamam (42134d4)
+- Neden: 2026-12-22 proje incelemesi; kullanıcı "Önce hataları düzelt" dedi (Faz 37'den önce)
+- Dağıtım: güncellemeden sonra susan cihaz süre dolunca sağlıklı, hiç bildirmeden kopan da "atlandı" sayılıyordu, sonraki dalga başlıyordu. Artık bekleme süresinden sonraki nabız şart; güncelleme iletildiyse (`pin_unsent`) sessizlik başarısızlık. Yapılandırma dalgası da tutar (`silent`), 10 dk sonra durur
+- Anahtar (açık 4a47f1c): nabızda `trusted_keys`/`key_error`; liste reddi ya da kaybolması rapor hatası; geri çekme yalnız anahtarın kendisi ya da devirle ilişkili olanın imzasıyla (`introduced` dosyası). Panel: anahtar başına cihaz; `GET /devices?trusts=|lacks=`; olay `device.key_error`
+- Ölçüm (x86): iki check.sh OK; key_handover_check 8/8; config_waves gerçek ajanlarla 8/8. Faz kapısı yeniden koşulmadı
+- Karar: D-231
+- Açık/sorun: sunucu, dalga ortasındaki saha kesintisini kötü güncellemeden ayıramaz (`max_failures` ile ayarlanır, belgede); sızan güvenilir anahtar çok yüksek `serial`le sonraki listeleri engelleyebilir
