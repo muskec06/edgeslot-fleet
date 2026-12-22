@@ -85,14 +85,14 @@ def check_version():
     return bool(ok), r
 
 
-def check_first_user():
-    if os.geteuid() != 0 or not shutil.which("debootstrap") or not shutil.which("qemu-system-x86_64"):
-        return False, {"skipped": "needs root, debootstrap and qemu-system-x86_64"}
+def check_first_user(arch="x86_64"):
+    if os.geteuid() != 0 or not shutil.which("debootstrap") or not shutil.which(f"qemu-system-{arch}"):
+        return False, {"skipped": f"needs root, debootstrap and qemu-system-{arch}"}
     d = tempfile.mkdtemp(prefix="es-g36vm-")
     try:
         out = os.path.join(d, "vm.json")
         t0 = time.monotonic()
-        p = subprocess.run([sys.executable, "scripts/vm_first_user.py", "--out", out], cwd=ROOT,
+        p = subprocess.run([sys.executable, "scripts/vm_first_user.py", "--arch", arch, "--out", out], cwd=ROOT,
                            capture_output=True, text=True, timeout=3600,
                            env={**os.environ, "EDGESLOT_PUBLIC": public_src()})
         try:
@@ -110,10 +110,10 @@ def check_first_user():
         shutil.rmtree(d, ignore_errors=True)
 
 
-def check_key_handover():
+def check_key_handover(*extra):
     pub = public_src()
     t0 = time.monotonic()
-    p = subprocess.run([sys.executable, os.path.join(pub, "scripts", "key_handover_check.py")], cwd=pub,
+    p = subprocess.run([sys.executable, os.path.join(pub, "scripts", "key_handover_check.py"), *extra], cwd=pub,
                        capture_output=True, text=True, timeout=1800)
     try:
         v = json.loads(p.stdout[p.stdout.index("{"):])
@@ -160,7 +160,11 @@ def check_release_two_keys():
         shutil.rmtree(d, ignore_errors=True)
 
 
-def main():
+SLOW = (("vm_systemd", check_vm_systemd), ("first_user", check_first_user))
+
+
+def main(slow=SLOW, more=()):
+    """`slow`: skipped with --quick; `more`: a later phase's own checks."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
     ap.add_argument("--quick", action="store_true", help="fewer devices and runs; no VM, no long cargo checks")
@@ -177,11 +181,10 @@ def main():
     def want(name):
         return only is None or name in only
 
-    if want("vm_systemd") and not a.quick:
-        checks["vm_systemd"], out["vm_systemd"] = check_vm_systemd()
-    if want("first_user") and not a.quick:
-        checks["first_user"], out["first_user"] = check_first_user()
-    for name, f in (("version", check_version), ("key_handover", check_key_handover),
+    for name, f in slow:
+        if want(name) and not a.quick:
+            checks[name], out[name] = f()
+    for name, f in (*more, ("version", check_version), ("key_handover", check_key_handover),
                     ("release_two_keys", check_release_two_keys), ("tmp", check_tmp), ("journal", check_journal_days), ("release_ci", check_release_ci),
                     ("workflows", check_workflows), ("upgrade", check_upgrade2), ("docs", check_docs),
                     ("scope_scan", check_scope_scan), ("panel_xss", check_panel_xss)):

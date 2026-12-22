@@ -297,6 +297,9 @@ pub(crate) fn has_problem(status: &Value) -> bool {
     })
 }
 
+/// Devices read under one hold of the store's lock by [`App::each_device`].
+const SCAN_CHUNK: usize = 256;
+
 /// Counts `key` without allocating when it is there already.
 fn count(m: &mut BTreeMap<String, u64>, key: &str) {
     match m.get_mut(key) {
@@ -747,6 +750,36 @@ impl App {
         self.alerts_tick();
     }
 
+    /// Calls `f` for every device, letting go of the store's lock after
+    /// every [`SCAN_CHUNK`]: heartbeats wait for a part of the fleet, not
+    /// for all of it. Devices added or removed meanwhile may be missed.
+    fn each_device(&self, mut f: impl FnMut(&store::Data, &Device)) {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let mut last: Option<String> = None;
+        loop {
+            let next = self.store.read(|d| {
+                let from = last.as_deref().map_or(Unbounded, Excluded);
+                let mut n = 0;
+                let mut end = None;
+                for (id, x) in d
+                    .devices
+                    .range::<str, _>((from, Unbounded))
+                    .take(SCAN_CHUNK)
+                {
+                    f(d, x);
+                    n += 1;
+                    end = Some(id);
+                }
+                end.filter(|_| n == SCAN_CHUNK).cloned()
+            });
+            if next.is_none() {
+                return;
+            }
+            last = next;
+            std::thread::yield_now();
+        }
+    }
+
     /// Records a history sample when one is due.
     pub(crate) fn sample(&self, now: u64) {
         let due = self.store.read(|d| {
@@ -757,7 +790,14 @@ impl App {
         if !due {
             return;
         }
-        let s = self.summary();
+        let (mut devices, mut online, mut problems) = (0, 0, 0);
+        self.each_device(|d, x| {
+            if !x.revoked {
+                devices += 1;
+                online += u64::from(self.is_online(x, d.live.get(&x.id), now));
+                problems += u64::from(has_problem(&x.status));
+            }
+        });
         let groups = match self.history_by.get() {
             Some(key) => self.store.read(|d| {
                 let prev = d.history.back().map_or(&[][..], |s| s.groups.as_slice());
@@ -774,9 +814,9 @@ impl App {
         };
         let sample = store::Sample {
             time: now,
-            devices: s["devices"].as_u64().unwrap_or(0),
-            online: s["online"].as_u64().unwrap_or(0),
-            problems: s["problem_devices"].as_u64().unwrap_or(0),
+            devices,
+            online,
+            problems,
             groups,
         };
         self.store.update(|tx| {
@@ -1018,55 +1058,63 @@ impl App {
     pub fn summary_in(&self, scope: &crate::scope::Scope) -> Value {
         use crate::scope::covers;
         let now = self.now();
+        let mut total = 0;
+        let (mut online, mut revoked, mut problem_devices) = (0, 0, 0);
+        let (mut degraded, mut plugins_online) = (0, 0);
+        let mut labels: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+        let mut versions: BTreeMap<String, u64> = BTreeMap::new();
+        let mut agents: BTreeMap<String, u64> = BTreeMap::new();
+        let mut arches: BTreeMap<String, u64> = BTreeMap::new();
+        let mut keys: BTreeMap<String, u64> = BTreeMap::new();
+        let mut key_errors = 0;
+        let mut plugins = 0;
+        self.each_device(|d, dev| {
+            if !covers(scope, &dev.labels) {
+                return;
+            }
+            total += 1;
+            if dev.revoked {
+                revoked += 1;
+                return;
+            }
+            let is_online = self.is_online(dev, d.live.get(&dev.id), now);
+            let problem = has_problem(&dev.status);
+            let n = dev.status["plugins"].as_array().map_or(0, Vec::len);
+            if is_online {
+                online += 1;
+                plugins_online += n;
+                degraded += usize::from(problem);
+            }
+            problem_devices += usize::from(problem);
+            plugins += n;
+            for (k, v) in &dev.labels {
+                match labels.get_mut(k) {
+                    Some(values) => count(values, v),
+                    None => {
+                        labels.insert(k.clone(), BTreeMap::from([(v.clone(), 1)]));
+                    }
+                }
+            }
+            count(&mut versions, &dev.version);
+            count(&mut agents, dev.status["agent"].as_str().unwrap_or(""));
+            count(&mut arches, &dev.arch);
+            match dev.status["trusted_keys"].as_array() {
+                Some(k) => k
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .for_each(|k| count(&mut keys, k)),
+                None => count(&mut keys, ""),
+            }
+            key_errors += usize::from(dev.status["key_error"].is_string());
+        });
         self.store.read(|d| {
             let dev_in = |id: &str| d.devices.get(id).is_some_and(|x| covers(scope, &x.labels));
-            let mut total = 0;
-            let (mut online, mut revoked, mut problem_devices) = (0, 0, 0);
-            let (mut degraded, mut plugins_online) = (0, 0);
-            let mut labels: BTreeMap<(&str, &str), u64> = BTreeMap::new();
-            let mut versions: BTreeMap<String, u64> = BTreeMap::new();
-            let mut agents: BTreeMap<String, u64> = BTreeMap::new();
-            let mut arches: BTreeMap<String, u64> = BTreeMap::new();
-            let mut keys: BTreeMap<String, u64> = BTreeMap::new();
-            let mut key_errors = 0;
-            let mut plugins = 0;
-            for dev in d.devices.values() {
-                if !covers(scope, &dev.labels) {
-                    continue;
-                }
-                total += 1;
-                if dev.revoked {
-                    revoked += 1;
-                    continue;
-                }
-                let is_online = self.is_online(dev, d.live.get(&dev.id), now);
-                let problem = has_problem(&dev.status);
-                let n = dev.status["plugins"].as_array().map_or(0, Vec::len);
-                if is_online {
-                    online += 1;
-                    plugins_online += n;
-                    degraded += usize::from(problem);
-                }
-                problem_devices += usize::from(problem);
-                plugins += n;
-                for (k, v) in &dev.labels {
-                    *labels.entry((k.as_str(), v.as_str())).or_default() += 1;
-                }
-                count(&mut versions, &dev.version);
-                count(&mut agents, dev.status["agent"].as_str().unwrap_or(""));
-                count(&mut arches, &dev.arch);
-                match dev.status["trusted_keys"].as_array() {
-                    Some(k) => k
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .for_each(|k| count(&mut keys, k)),
-                    None => count(&mut keys, ""),
-                }
-                key_errors += usize::from(dev.status["key_error"].is_string());
-            }
             let active = total - revoked;
             // The most used labels, for selector hints.
-            let mut top: Vec<((&str, &str), u64)> = labels.into_iter().collect();
+            let mut top: Vec<((&str, &str), u64)> = Vec::new();
+            for (k, values) in &labels {
+                top.extend(values.iter().map(|(v, n)| ((k.as_str(), v.as_str()), *n)));
+            }
             top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
             let top_labels: Vec<Value> = top
                 .iter()
@@ -1567,6 +1615,47 @@ mod tests {
         assert_eq!(l["devices"].as_array().unwrap().len(), 2);
         let (_, s) = t.call("GET", "/api/v1/summary", "", true);
         assert_eq!(s["agents"], json!({"1.0.0": 1, "2.0.0": 1}));
+    }
+
+    #[test]
+    fn every_device_is_visited_once_across_chunks() {
+        let t = setup("chunks");
+        let tok = t.enroll_token(r#"{"name":"c","uses":1}"#);
+        t.enroll(&tok, &t.key("c"), "gw-c");
+        let one = t
+            .app
+            .store
+            .read(|d| d.devices.values().next().cloned())
+            .unwrap();
+        for n in [
+            0,
+            1,
+            SCAN_CHUNK - 1,
+            SCAN_CHUNK,
+            SCAN_CHUNK + 1,
+            2 * SCAN_CHUNK,
+        ] {
+            t.app.store.update(|tx| {
+                tx.data.devices = (0..n)
+                    .map(|i| {
+                        let mut d = one.clone();
+                        d.id = format!("d{i:05}");
+                        d.labels = BTreeMap::from([("site".into(), format!("s{}", i % 3))]);
+                        (d.id.clone(), d)
+                    })
+                    .collect();
+            });
+            let mut ids = Vec::new();
+            t.app.each_device(|_, d| ids.push(d.id.clone()));
+            let all: Vec<String> = (0..n).map(|i| format!("d{i:05}")).collect();
+            assert_eq!(ids, all);
+            let s = t.app.summary();
+            assert_eq!(s["devices"], n);
+            if n > 3 {
+                assert_eq!(s["top_labels"][0]["value"], "s0");
+                assert_eq!(s["top_labels"][0]["devices"], n.div_ceil(3));
+            }
+        }
     }
 
     #[test]
