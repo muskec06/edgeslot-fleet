@@ -81,7 +81,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-37/03-faz37-kapisi — tamam (bu commit)
+### faz-37/03-faz37-kapisi — tamam (48cf24a)
 - Kapı: scripts/gate_faz37.py 46/46 (ilk koşu 45/46) → results/2026-12-22-gate-faz37.json. x86_64 ve arm64 VM'de 21/21, `registry:2` ile anahtar devri 8/8
 - Kapının yakaladığı gerileme: yedekte en uzun nabız 54,3 ms (< 50). Aynı makinede dönüşümlü: Faz 36 sunucusu 42–49 ms, 36/04'ten sonraki 53–56 ms. Neden: dakikalık geçmiş örneği panel özetini tek kilitte çıkarıyordu, 36/04 ona anahtar sayımlarını ekledi. Düzeldi: `each_device` 256 cihazda bir kilidi bırakır (panel özeti de)
 - Ölçüm (x86, 10k + 10k): sakin en uzun 45–50 → 31–33 ms; yedekte 47,9 / 40,9 / 52,4 / 42,3 ms: bir tekrar hâlâ sınırın üstünde

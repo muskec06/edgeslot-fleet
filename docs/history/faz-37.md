@@ -9,7 +9,7 @@
 | [00-arm64-vmde-ilk-kullanici](steps/faz-37/00-arm64-vmde-ilk-kullanici.md) | tamam | (cb57f8c) |
 | [01-tls-onunde-sunucu](steps/faz-37/01-tls-onunde-sunucu.md) | tamam | (9bb48cd) |
 | [02-oci-anahtar-listesi](steps/faz-37/02-oci-anahtar-listesi.md) | tamam | (38b7d32) |
-| [03-faz37-kapisi](steps/faz-37/03-faz37-kapisi.md) | tamam | (bu commit) |
+| [03-faz37-kapisi](steps/faz-37/03-faz37-kapisi.md) | tamam | (48cf24a) |
 
 ### faz-37/00-arm64-vmde-ilk-kullanici — tamam (cb57f8c)
 - Ne var: `python3 scripts/vm_first_user.py --arch aarch64`: qemu `virt` üzerinde Debian 12 arm64, aynı `vm-check` blokları, aarch64 sürüm dosyaları. Kök kurulumu statik qemu-user ile (`apt-get download`, sisteme kurulmaz); ilk sefer ~35 dk, sonra önbellekten
