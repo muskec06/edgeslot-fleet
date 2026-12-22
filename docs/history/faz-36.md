@@ -45,3 +45,11 @@
 - Ölçüm (x86): iki check.sh OK; key_handover_check 8/8; config_waves gerçek ajanlarla 8/8. Faz kapısı yeniden koşulmadı
 - Karar: D-231
 - Açık/sorun: sunucu, dalga ortasındaki saha kesintisini kötü güncellemeden ayıramaz (`max_failures` ile ayarlanır, belgede); sızan güvenilir anahtar çok yüksek `serial`le sonraki listeleri engelleyebilir
+
+### faz-36/05-depo-temizligi — tamam (e81f6de)
+- Neden: kullanıcı "Depo temizliğini yap" dedi (yayından önce açık depo)
+- Açık depo (77524dd): faz/karar numaraları ve Türkçe metin çıktı; docs/OLCUM.md → docs/MEASURING.md; kök SECURITY.md + CONTRIBUTING.md; gate_faz1–17.py silindi, kalanlar gate_footprint.py, gate_install.sh, gate-chain, gate-update; board_run adları `footprint`, `docker-compare`. Faz adlı 21 eski sonuç ve filo demosu (results/demo) buraya taşındı (açık deponun geçmişinde durur)
+- systemd: ajan birimi kapalı (ProtectSystem=strict, 3 yazma yolu, 5 yetki), edgeslotd yalnız kullanmadığı yetkileri bırakır; Debian 12 VM'de 9/9; ilk kullanıcı VM'i (sunucuya kayıt dahil) geçti → results/2026-12-22-vm-first-user.json
+- vm_run.sh kalan testleri başarı sayıyordu: artık çıkış 1; armv7 + aarch64 VM tam koşu yeşil (import testleri ve 2 test VM'de koşmaz: GNU tar/python3 yok; qemu-user armv7'de geçtiler)
+- Ölçüm (x86 / öykünülmüş; kart ölçülmedi): RSS 1264 KB x86_64, 1076 KB ARM VM; edgeslotd 1,03–1,19 MB; Docker'a karşı gecikme üstünlüğü yok → edgeslot:results/2026-12-22-*
+- Açık/sorun: GitHub tarafı (onaylandı, oturumdan 403): bkz. "Kullanıcıdan beklenen"
