@@ -1,0 +1,28 @@
+# Faz 39 — tablo ve eski devir notları
+
+## Faz 39
+
+**Sahadaki arızalar: fiş çekilir, disk dolar, büyük bir değişiklik filoyu bekletir, sistem aylarca çalışır. Her biri gerçek ikililerle sınanır, bulunan açık düzeltilir; kapıda yayın sorusu yeniden. Kart yok (D-049): ölçümler x86 ya da öykünülmüş.**
+
+| Adım | Durum | Commit |
+| --- | --- | --- |
+| [00-elektrik-kesintisi](../steps/faz-39/00-elektrik-kesintisi.md) | tamam | (3c749f6) |
+| [01-dolu-disk](../steps/faz-39/01-dolu-disk.md) | tamam | (3d129f4) |
+| [02-toplu-degisiklik-kilidi](../steps/faz-39/02-toplu-degisiklik-kilidi.md) | tamam | (5549d1c) |
+| [03-uzun-kosu](../steps/faz-39/03-uzun-kosu.md) | tamam | (8528d29) |
+| [04-faz39-kapisi](../steps/faz-39/04-faz39-kapisi.md) | tamam | (bu commit) |
+
+### faz-39/01-dolu-disk — tamam (3d129f4)
+- Ne var: `scripts/disk_full.py` (check.sh'te `disk-full`): 60 ve 24 MB'lık gerçek ext4 disklerde sunucu ve cihaz, başka bir program diski son bloğa dek doldururken. 35/35 (art arda 3 koşu + kontrol) → results/2026-12-23-disk-full.json; x86, kart ölçülmedi
+- Cihazda bulunup düzeltilen (açık depo 446f70d): diskte yer yokken başlaması gereken plugin yer açılsa da "failed" kalıyordu; sağlam yeni sürüm geri alınıp kara listeye giriyordu; plugin günlüğü bir yazma hatasından sonra susuyordu; sığmayan güncelleme son yeri de dolduruyordu; yapılandırma "failed" kalabiliyordu
+- Diskten bağımsız bulunan: deneme süresindeki sürüm yapılandırma değişikliğiyle yeniden başlatılınca "çöktü" sayılıp geri alınabiliyordu; düzeltildi, testi var
+- Sunucuda (D-239): yazılamayan olay bellekte bekler, zincir bozulmaz; fsync hatası artık "tamam" değil; 39/00'daki günlük onarımı dolu diskte açılışı engelliyordu, düzeltildi. `disk.low` uyarısı, Alerts sayfasında kart, `/metrics` `disk_free_bytes`, `unwritten`; cihazın boş yeri nabızda ve sayfasında
+- Yeniden sınandı: 20 elektrik kesintisi, 528 değişiklik, 0 kayıp. 39/00'da düzeltilen oidc testinin düzeltmesi eksikti (yanlış oturum), tamamlandı
+- Açık/sorun: cihazın az yeri için uyarı kuralı yok (yalnız görünür); inode bitmesi ve salt okunura dönen disk sınanmadı
+
+### faz-39/00-elektrik-kesintisi — tamam (3c749f6)
+- Ne var: `scripts/power_cut.py`: sunucu + edgeslotd bir VM'de; diski betiğin NBD sunucusu, flush edilmeyen yazı kesintide kaybolur. Kesinti onaydan ya da kurulumdan hemen sonra veya rastgele anda
+- Önce (20 kesinti): olay zinciri ilk kesintiden sonra hep bozuk, 5 onaylı değişiklik kayıp (cihaz, etiket, kayıt jetonu). Sonra (40 kesinti, 1062 değişiklik, 137 kurulum): 0 kayıp, 0 açılmayan; fsync'siz kontrol dosyası 40/40 kayboldu (öykünülmüş; kart ölçülmedi) → results/2026-12-23-power-cut.json
+- Düzeltildi (D-238): kayıt klasörü ve olay günlüğü yanıttan önce fsync; bozuk günlük sonu açılışta ayrılır; hasarlı geçmiş günlüğünün arkasına yazılmaz; anahtar yarım kalmaz; açık depoda (058151b) ajan dosyaları, keygen, pack
+- edgeslotd'nin slot kurulumunda hata çıkmadı. Hız: toplu değişiklik eskisiyle aynı aralıkta (362–658; eski 357–1043 ms), yedekte en uzun nabız 10,7 ms, TLS ardında 5000 cihaz p99 49 ms
+- Açık/sorun: fsync'in kendisi hata verirse değişiklik yine "tamam" yanıtı alır (yalnız günlük + `record_write_errors`) → 39/01. Disk katmanında sıra bozma az sınandı (17 blok); 32 bit ve SD kart sınanmadı

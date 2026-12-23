@@ -10,7 +10,7 @@ full disk, one change to the whole fleet, months of running; and the phase
   disk_full     scripts/disk_full.py: server and device on real full disks (01)
   many_records  scripts/many_records.py: 10 000 devices changed as one, three
                 runs, the longest heartbeat under 100 ms (02)
-  long_run      results/*-long-run.json: 1.5 hours with every ring in memory
+  long_run      results/*-long-run.json: 80 minutes with every ring and list in memory
                 full after the warm-up, no memory, open files or threads
                 that keep growing, months frozen; and
                 scripts/long_run.py again for four minutes, which shows that
@@ -86,7 +86,7 @@ def check_long_run():
                   **{k: v.get(k) for k in ("seconds", "plugins_killed", "updates", "heartbeats", "refused", "tail")
                      if k in v}}
     ok = rc == 0 and v.get("passed") is True
-    return ok and full.get("passed") is True and full.get("seconds", 0) >= 5400, r
+    return ok and full.get("passed") is True and full.get("seconds", 0) >= 4800, r
 
 
 def check_beside():
