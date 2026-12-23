@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-39/04-faz39-kapisi — tamam (bu commit)
+### faz-39/04-faz39-kapisi — tamam (1feb24e)
 - Kapı: scripts/gate_faz39.py 53/53 → results/2026-12-23-gate-faz39.json. Parçalar hâlinde koştu; VM'li kontroller, sürüm derlemesi ve ölçek ölçümleri olay günlüğü düzeltmesinden önceki kodla (dosyada yazılı)
 - Yeni kontroller: 12 elektrik kesintisi (279 değişiklik, 46 kurulum, 0 kayıp), dolu disk, 10 000 cihazlık toplu değişiklik (en uzun nabız 99,7 ms, sınır 100: pay yok), kısa uzun-koşu, çalışan sunucunun yanında yönetici komutları
 - Yedekte en uzun nabız: uzun koşular sürerken üçüncü koşu 37,7 ms (sınır 35); boş makinede 18,7 / 21,8 / 11,4 ms

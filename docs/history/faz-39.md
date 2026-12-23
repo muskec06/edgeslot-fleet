@@ -10,7 +10,7 @@
 | [01-dolu-disk](../steps/faz-39/01-dolu-disk.md) | tamam | (3d129f4) |
 | [02-toplu-degisiklik-kilidi](../steps/faz-39/02-toplu-degisiklik-kilidi.md) | tamam | (5549d1c) |
 | [03-uzun-kosu](../steps/faz-39/03-uzun-kosu.md) | tamam | (8528d29) |
-| [04-faz39-kapisi](../steps/faz-39/04-faz39-kapisi.md) | tamam | (bu commit) |
+| [04-faz39-kapisi](../steps/faz-39/04-faz39-kapisi.md) | tamam | (1feb24e) |
 
 ### faz-39/01-dolu-disk — tamam (3d129f4)
 - Ne var: `scripts/disk_full.py` (check.sh'te `disk-full`): 60 ve 24 MB'lık gerçek ext4 disklerde sunucu ve cihaz, başka bir program diski son bloğa dek doldururken. 35/35 (art arda 3 koşu + kontrol) → results/2026-12-23-disk-full.json; x86, kart ölçülmedi
