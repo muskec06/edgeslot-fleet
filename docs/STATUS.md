@@ -61,7 +61,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00-elektrik-kesintisi](steps/faz-39/00-elektrik-kesintisi.md) | tamam | (3c749f6) |
-| [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | tamam | (bu commit) |
+| [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | tamam | (3d129f4) |
 | [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | bekliyor |  |
 | [03-uzun-kosu](steps/faz-39/03-uzun-kosu.md) | bekliyor |  |
 | [04-faz39-kapisi](steps/faz-39/04-faz39-kapisi.md) | bekliyor |  |
@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-39/01-dolu-disk — tamam (bu commit)
+### faz-39/01-dolu-disk — tamam (3d129f4)
 - Ne var: `scripts/disk_full.py` (check.sh'te `disk-full`): 60 ve 24 MB'lık gerçek ext4 disklerde sunucu ve cihaz, başka bir program diski son bloğa dek doldururken. 35/35 (art arda 3 koşu + kontrol) → results/2026-12-23-disk-full.json; x86, kart ölçülmedi
 - Cihazda bulunup düzeltilen (açık depo 446f70d): diskte yer yokken başlaması gereken plugin yer açılsa da "failed" kalıyordu; sağlam yeni sürüm geri alınıp kara listeye giriyordu; plugin günlüğü bir yazma hatasından sonra susuyordu; sığmayan güncelleme son yeri de dolduruyordu; yapılandırma "failed" kalabiliyordu
 - Diskten bağımsız bulunan: deneme süresindeki sürüm yapılandırma değişikliğiyle yeniden başlatılınca "çöktü" sayılıp geri alınabiliyordu; düzeltildi, testi var
