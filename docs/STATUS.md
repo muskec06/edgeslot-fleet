@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-40/00-ag-ve-saat
-**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-40/01-cihaz-uyarilari
+**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-23-faz-39-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 39 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı)
 
@@ -61,7 +61,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-ag-ve-saat](steps/faz-40/00-ag-ve-saat.md) | bekliyor |  |
+| [00-ag-ve-saat](steps/faz-40/00-ag-ve-saat.md) | tamam | (bu commit) |
 | [01-cihaz-uyarilari](steps/faz-40/01-cihaz-uyarilari.md) | bekliyor |  |
 | [02-tek-kayit-kilidi](steps/faz-40/02-tek-kayit-kilidi.md) | bekliyor |  |
 | [03-faz40-kapisi](steps/faz-40/03-faz40-kapisi.md) | bekliyor |  |
@@ -81,6 +81,14 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-40/00-ag-ve-saat — tamam (bu commit)
+- Ne var: `scripts/net_faults.py` (4 dk): gerçek ajan ve sunucu arasında yavaş/düşen bağlantı, 1 MB'ta kesilen indirme, sessiz ağ, ret, ölen sunucu; 1970 ve ±400 gün saat, sunucunun saati ±1 yıl; 1000/5000 cihazın birden dönüşü. `results/2026-12-23-net-faults.json`: 35/35
+- Bulunan açık (D-245, açık depo d973c5e): saati 5 dakikadan çok sapan cihaz sonsuza dek 401 alıyordu, saha verisi de kaydolmuyordu; artık sunucunun imzalı saatiyle sürer
+- Ağda açık çıkmadı: 6 MB'lık paket kesile kesile 6,0 MB indi; sessiz ağdan sonra dönüş 28 s (30 s okuma sınırı), 5000 cihaz dönerken en uzun yanıt 134 ms
+- `check.sh`'te `wrong-clock` aşaması (libfaketime ve root ister, yoksa atlar; CI'da atlanır)
+- Açık/sorun: https'te sertifika tarihi hâlâ doğruya yakın saat ister; paket kaybı (netem) bu çekirdekte yok, denenmedi; kopukluk en çok 35 s sınandı, saatlercesi değil. 0.1.0'daki ajan düzeltmeyi içermez, sonraki sürümle gelir
+- 0.1.0: dosyalar ve imzalı sunucu paketi kullanıcıda; GitHub Release'i kullanıcı açacak (D-244)
+
 ### faz-39/04-faz39-kapisi — tamam (1feb24e)
 - Kapı: scripts/gate_faz39.py 53/53 → results/2026-12-23-gate-faz39.json. Parçalar hâlinde koştu; VM'li kontroller, sürüm derlemesi ve ölçek ölçümleri olay günlüğü düzeltmesinden önceki kodla (dosyada yazılı)
 - Yeni kontroller: 12 elektrik kesintisi (279 değişiklik, 46 kurulum, 0 kayıp), dolu disk, 10 000 cihazlık toplu değişiklik (en uzun nabız 99,7 ms, sınır 100: pay yok), kısa uzun-koşu, çalışan sunucunun yanında yönetici komutları
@@ -93,10 +101,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Bulunup düzeltilen: olay günlüğü dönerken 8 MB'lık dosya, dışa aktarımda 40 MB kilit altında belleğe okunuyordu; biten yayınlar sonsuza dek kalıyordu; dinleme kuyruğu 128'di; çalışan sunucunun yanında `admin` komutu zinciri bozuyordu (D-241, D-242)
 - Ölçüt düzeltmesi: son koşu ilk değerlendirmede 26/27'ydi; açık dosya ölçütü iki örneğin ortalamasıydı ve bağlantı patlamasına denk geldi, şimdi ortanca (aynı örneklerle; dosyada yazılı)
 - Açık/sorun: glibc derlemesi iş parçacığı başına boş bellek tutar (aynı yükte 43 / 19 MB); yayımlanan musl ikilisi bu uzunlukta koşmadı. Tekrar koruması 10 dakikanın nabızlarını tutar (nabız başına ~140 bayt)
-
-### faz-39/02-toplu-degisiklik-kilidi — tamam (5549d1c)
-- Ne var: toplu değişiklik tek dosyada, bir `fsync` ile yanıttan önce diskte; cihaz kayıtları sonra kilit dışında yazılır (`journal.rs`, `Tx::patch`, D-240). Değişiklik ya bütün cihazlarda ya hiçbirinde
-- Ölçüm (`scripts/many_records.py`, 10 000 cihaz, en uzun nabız, x86; kart ölçülmedi), önce → sonra (üç koşunun en kötüsü): etiket 4199 → 30, CSV 3846 → 64, yayın dalgası 4382 → 65, geri alma 7054 → 33, toplu yeniden başlatma (önce ölçülemedi) 74, 10 000 cihaz birden susunca 11 057 → 63 ms → results/2026-12-23-many-records.json
-- Aynı gözle bulunan: uyarı ve toplu eylem taramaları cihaz sayısının karesiyle büyüyordu; açık uyarıların "n dk önce" metni her değişiminde diske yazılıyordu
-- Çökme: öldürme testi ve `power_cut.py` toplu değişikliği de kapsar: 32 kesinti, 882 değişiklik, 99 kurulum, 0 kayıp, yarım değişiklik yok → results/2026-12-23-power-cut-bulk.json
-- Açık/sorun: tek kayıt değişikliği ve yayın kaydı hâlâ kilit altında `fsync`'lenir; diskin takıldığı anda (~200 ms, birkaç koşuda bir görüldü) o sürede nabız bekler. 10 000 hedefli yayın her saniye kilidi ~30 ms tutar

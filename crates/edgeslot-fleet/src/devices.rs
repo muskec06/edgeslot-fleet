@@ -516,21 +516,29 @@ impl App {
         let Some(time) = req.header(H_TIME).and_then(|t| t.parse::<u64>().ok()) else {
             return deny("X-Edgeslot-Time missing");
         };
+        let nonce = req.header(H_NONCE).unwrap_or("");
+        if !(8..=64).contains(&nonce.len()) || !nonce.bytes().all(|c| c.is_ascii_alphanumeric()) {
+            return deny("X-Edgeslot-Nonce: 8-64 letters and digits");
+        }
         let now = self.now();
         if time.abs_diff(now) > CLOCK_WINDOW {
-            return Err(Response::error(
+            let r = Response::error(
                 401,
                 "clock",
                 &format!(
                     "request time {time} is more than {CLOCK_WINDOW} s from the server's {now}"
                 ),
-            ));
+            );
+            // The right time, signed for this request alone: a board
+            // without a clock goes on with it (faz-40/00).
+            return Err(match &self.key {
+                Some(k) if store::valid_id(id) => r
+                    .with_header("X-Edgeslot-Time", &now.to_string())
+                    .with_header("X-Edgeslot-Time-Signature", &k.sign_time(id, nonce, now)),
+                _ => r,
+            });
         }
         let sig = req.header(H_SIGNATURE).unwrap_or("").to_ascii_lowercase();
-        let nonce = req.header(H_NONCE).unwrap_or("");
-        if !(8..=64).contains(&nonce.len()) || !nonce.bytes().all(|c| c.is_ascii_alphanumeric()) {
-            return deny("X-Edgeslot-Nonce: 8-64 letters and digits");
-        }
         let Some(d) = self.store.read(|data| data.devices.get(id).cloned()) else {
             return Err(unknown_device());
         };
@@ -2161,6 +2169,32 @@ mod tests {
         );
         let (s, v) = t.signed(&k, &id, BEAT, now - CLOCK_WINDOW - 1);
         assert_eq!((s, v["error"]["code"].as_str()), (401, Some("clock")));
+        // The refusal names the server's time, signed for that request.
+        let mut app = App::new(Store::open(&t.dir.join("clock")).unwrap());
+        app.clock.store(1_000_000, Ordering::Relaxed);
+        let refusal = |app: &App, id: &str| {
+            let headers = [(H_DEVICE, id), (H_TIME, "5"), (H_NONCE, "nonce123")];
+            app.handle(&Request {
+                method: "POST".into(),
+                path: format!("/api/v1/devices/{id}/heartbeat"),
+                headers: headers.map(|(k, v)| (k.into(), v.into())).to_vec(),
+                ..Default::default()
+            })
+        };
+        let named = |r: &Response| r.headers.iter().any(|h| h.0.starts_with("X-Edgeslot-Time"));
+        app.key = None;
+        assert!(!named(&refusal(&app, "d1")), "no key, no time");
+        let server = Signer::from_seed([9; 32]);
+        let pk = server.public_hex();
+        app.key = Some(server);
+        let r = refusal(&app, "d1");
+        assert_eq!(r.status, 401);
+        let get = |k: &str| r.headers.iter().find(|h| h.0 == k).unwrap().1.clone();
+        assert_eq!(get("X-Edgeslot-Time"), "1000000");
+        let sig = get("X-Edgeslot-Time-Signature");
+        assert!(edgeslotd::sign::verify_time(
+            &pk, &sig, "d1", "nonce123", 1_000_000
+        ));
         assert_eq!(t.signed(&k, "dffffffffffff", BEAT, now + 3).0, 404);
 
         // Operator changes reach the device in the next answer.

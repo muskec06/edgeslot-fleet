@@ -12,6 +12,13 @@
 | [03-uzun-kosu](../steps/faz-39/03-uzun-kosu.md) | tamam | (8528d29) |
 | [04-faz39-kapisi](../steps/faz-39/04-faz39-kapisi.md) | tamam | (1feb24e) |
 
+### faz-39/02-toplu-degisiklik-kilidi — tamam (5549d1c)
+- Ne var: toplu değişiklik tek dosyada, bir `fsync` ile yanıttan önce diskte; cihaz kayıtları sonra kilit dışında yazılır (`journal.rs`, `Tx::patch`, D-240). Değişiklik ya bütün cihazlarda ya hiçbirinde
+- Ölçüm (`scripts/many_records.py`, 10 000 cihaz, en uzun nabız, x86; kart ölçülmedi), önce → sonra (üç koşunun en kötüsü): etiket 4199 → 30, CSV 3846 → 64, yayın dalgası 4382 → 65, geri alma 7054 → 33, toplu yeniden başlatma (önce ölçülemedi) 74, 10 000 cihaz birden susunca 11 057 → 63 ms → results/2026-12-23-many-records.json
+- Aynı gözle bulunan: uyarı ve toplu eylem taramaları cihaz sayısının karesiyle büyüyordu; açık uyarıların "n dk önce" metni her değişiminde diske yazılıyordu
+- Çökme: öldürme testi ve `power_cut.py` toplu değişikliği de kapsar: 32 kesinti, 882 değişiklik, 99 kurulum, 0 kayıp, yarım değişiklik yok → results/2026-12-23-power-cut-bulk.json
+- Açık/sorun: tek kayıt değişikliği ve yayın kaydı hâlâ kilit altında `fsync`'lenir; diskin takıldığı anda (~200 ms, birkaç koşuda bir görüldü) o sürede nabız bekler. 10 000 hedefli yayın her saniye kilidi ~30 ms tutar
+
 ### faz-39/01-dolu-disk — tamam (3d129f4)
 - Ne var: `scripts/disk_full.py` (check.sh'te `disk-full`): 60 ve 24 MB'lık gerçek ext4 disklerde sunucu ve cihaz, başka bir program diski son bloğa dek doldururken. 35/35 (art arda 3 koşu + kontrol) → results/2026-12-23-disk-full.json; x86, kart ölçülmedi
 - Cihazda bulunup düzeltilen (açık depo 446f70d): diskte yer yokken başlaması gereken plugin yer açılsa da "failed" kalıyordu; sağlam yeni sürüm geri alınıp kara listeye giriyordu; plugin günlüğü bir yazma hatasından sonra susuyordu; sığmayan güncelleme son yeri de dolduruyordu; yapılandırma "failed" kalabiliyordu

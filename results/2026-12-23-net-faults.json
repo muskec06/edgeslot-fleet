@@ -1,0 +1,216 @@
+{
+  "step": "faz-40/00-ag-ve-saat",
+  "date": "2026-12-23",
+  "machine": "x86_64, 4 CPUs; faults of connections, not packets; board: not measured",
+  "seconds": 240,
+  "passed": "35/35",
+  "checks": [
+    {
+      "check": "network: enrolled through the proxy",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "check": "clock 1970: enrolled and online",
+      "ok": true,
+      "note": "0.0 s"
+    },
+    {
+      "check": "clock 400-days-behind: enrolled and online",
+      "ok": true,
+      "note": "0.0 s"
+    },
+    {
+      "check": "clock 400-days-ahead: enrolled and online",
+      "ok": true,
+      "note": "0.0 s"
+    },
+    {
+      "check": "clock right: enrolled and online",
+      "ok": true,
+      "note": "0.2 s"
+    },
+    {
+      "check": "clock 1970: updated",
+      "ok": true,
+      "note": "1.6 s"
+    },
+    {
+      "check": "clock 400-days-behind: updated",
+      "ok": true,
+      "note": "0.0 s"
+    },
+    {
+      "check": "clock 400-days-ahead: updated",
+      "ok": true,
+      "note": "0.4 s"
+    },
+    {
+      "check": "clock right: updated",
+      "ok": true,
+      "note": "0.0 s"
+    },
+    {
+      "check": "clock 1970: its field data is at the right time",
+      "ok": true,
+      "note": "[{'time': 1798063500, 'value': 8.0}]"
+    },
+    {
+      "check": "clock 400-days-behind: its field data is at the right time",
+      "ok": true,
+      "note": "[{'time': 1798063500, 'value': 8.0}]"
+    },
+    {
+      "check": "clock 400-days-ahead: its field data is at the right time",
+      "ok": true,
+      "note": "[{'time': 1798063500, 'value': 8.0}]"
+    },
+    {
+      "check": "clock right: its field data is at the right time",
+      "ok": true,
+      "note": "[{'time': 1798063500, 'value': 8.0}]"
+    },
+    {
+      "check": "network: slow and dropping connections: the update arrives",
+      "ok": true,
+      "note": "10.6 s"
+    },
+    {
+      "check": "clock: set back a year while the agent runs: heartbeats go on",
+      "ok": true,
+      "note": "3.4 s"
+    },
+    {
+      "check": "clock: and right again while the agent runs: heartbeats go on",
+      "ok": true,
+      "note": "2.6 s"
+    },
+    {
+      "check": "clock: a time another server signed is not believed",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "check": "clock: the server's clock a year ahead: its devices stay",
+      "ok": true,
+      "note": "4.4 s"
+    },
+    {
+      "check": "network: every download cut at 1 MB: the update arrives",
+      "ok": true,
+      "note": "12.6 s"
+    },
+    {
+      "check": "network: ... resumed, not begun again",
+      "ok": true,
+      "note": "6.0 MB for a package of 6.0 MB"
+    },
+    {
+      "check": "clock: the server's clock right again: its devices stay",
+      "ok": true,
+      "note": "5.1 s"
+    },
+    {
+      "check": "network: heartbeats go on",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "check": "clock: ... and update",
+      "ok": true,
+      "note": "2.4 s"
+    },
+    {
+      "check": "network: hole for 35 s: the plugin runs on",
+      "ok": true,
+      "note": "pid 30131"
+    },
+    {
+      "check": "network: hole: back by itself",
+      "ok": true,
+      "note": "27.6 s"
+    },
+    {
+      "check": "network: refuse for 10 s: the plugin runs on",
+      "ok": true,
+      "note": "pid 30131"
+    },
+    {
+      "check": "network: refuse: back by itself",
+      "ok": true,
+      "note": "2.8 s"
+    },
+    {
+      "check": "network: the server killed and started: back by itself",
+      "ok": true,
+      "note": "2.4 s"
+    },
+    {
+      "check": "network: updates go on",
+      "ok": true,
+      "note": "2.4 s"
+    },
+    {
+      "check": "herd 1000: every device heard within 15 s of the server's return",
+      "ok": true,
+      "note": "1000"
+    },
+    {
+      "check": "herd 1000: the server answers meanwhile",
+      "ok": true,
+      "note": "longest answer 5 ms"
+    },
+    {
+      "check": "herd 1000: only the requests of the outage failed",
+      "ok": true,
+      "note": "{'0': 1004}"
+    },
+    {
+      "check": "herd 5000: every device heard within 15 s of the server's return",
+      "ok": true,
+      "note": "5000"
+    },
+    {
+      "check": "herd 5000: the server answers meanwhile",
+      "ok": true,
+      "note": "longest answer 134 ms"
+    },
+    {
+      "check": "herd 5000: only the requests of the outage failed",
+      "ok": true,
+      "note": "{'0': 5099}"
+    }
+  ],
+  "clock_offsets_s": {
+    "1970": -1798063656,
+    "400-days-behind": -34560000,
+    "400-days-ahead": 34560000,
+    "right": 0
+  },
+  "back_after_hole_s": 27.6,
+  "back_after_refuse_s": 2.8,
+  "herd_1000": {
+    "longest_answer_ms": 5.2,
+    "latency_ms": {
+      "max": 16.209,
+      "p50": 0.695,
+      "p90": 0.906,
+      "p99": 12.129
+    },
+    "errors": {
+      "0": 1004
+    }
+  },
+  "herd_5000": {
+    "longest_answer_ms": 133.8,
+    "latency_ms": {
+      "max": 181.522,
+      "p50": 0.651,
+      "p90": 1.066,
+      "p99": 15.749
+    },
+    "errors": {
+      "0": 5099
+    }
+  }
+}

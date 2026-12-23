@@ -65,7 +65,7 @@ def check_version():
                                         text=True).stdout.strip().rsplit("@", 1)[-1].rsplit("#", 1)[-1]
     heads = {}
     for name, base in (("public", pub), ("fleet", ROOT)):
-        heads[name] = ver(os.path.join(base, "CHANGELOG.md"), r"^## (.+)$")
+        heads[name] = ver(os.path.join(base, "CHANGELOG.md"), r"^## (\d.+)$")  # not "Unreleased"
     r["changelog"] = heads
     r["pin"] = os.path.basename(pub)[:12]
     tags = {}

@@ -191,7 +191,9 @@ end by hand. With certbot, point the two
 `ssl_certificate` lines at `/etc/letsencrypt/live/<name>/` and reload nginx
 from its deploy hook (certbot is not tried here: it needs the internet).
 The device clock matters as well: a board without a battery clock must
-have the time (NTP) before https works.
+have the time (NTP) before https works. Over plain http, or once the
+certificate is accepted, a wrong clock is no obstacle: the server names its
+own time, signed, and the agent goes on with that (faz-40/00).
 
 **Watching the certificate** (faz-38/01). With an https `--public-url`
 the server reads the certificate at that address once a day (every hour
@@ -473,6 +475,10 @@ certificate's does; the Alerts page, `/api/v1/info` (`disk`) and
 `/metrics` show the free space. A device sends its own free space with
 the heartbeat; its page shows it, no alert watches it.
 `scripts/disk_full.py` tests both sides on small real disks.
+
+`scripts/net_faults.py` (faz-40/00) puts a bad network and wrong clocks
+between a real agent and the server, and has 1000 and 5000 devices return
+at once after an outage.
 
 What the server keeps in memory is bounded and full after a day of samples
 a device: `scripts/long_run.py` (faz-39/03) runs a fleet of 1000 on a clock
@@ -1107,6 +1113,14 @@ uploading until none is left or its next round is due.
   (401 `clock`), a bad signature or nonce (401 `signature`), an unknown
   device (404 `unknown_device`: enroll again) and a nonce that device used
   in the last 600 s (409 `replay`).
+- The 401 `clock` answer carries the server's time for a board whose clock
+  is wrong (no battery clock, no NTP): `X-Edgeslot-Time` and
+  `X-Edgeslot-Time-Signature` (hex), an Ed25519 signature by the server key
+  over `edgeslot fleet time v1\n` followed by `<device>\n<nonce>\n<time>`,
+  the nonce being the refused request's. The agent checks it with the
+  server key it keeps and sends its requests with that time from then on;
+  it does not set the system clock. Over https the clock must still be
+  right enough for the certificate to be valid.
 - A revoked device gets 403 and stays listed.
 - Devices only make outgoing requests (pull): they work behind NAT and
   firewalls and need no open port.

@@ -69,6 +69,13 @@ if [ "$(id -u)" = 0 ] && losetup -f >/dev/null 2>&1; then
 else
     echo "info  disk-full skipped: needs root and loop devices"
 fi
+# Devices and a server with wrong clocks (faz-40/00); the network and the
+# returning fleet: scripts/net_faults.py by hand (3 min).
+if [ "$(id -u)" = 0 ] && ls /usr/lib/*/faketime/libfaketimeMT.so.1 >/dev/null 2>&1; then
+    stage wrong-clock bash -c 'cargo build -q --release -p edgeslot-fleet -p edgeslotd -p edgeslot-tool --bins && python3 scripts/net_faults.py --no-build --only clock'
+else
+    echo "info  wrong-clock skipped: needs root and libfaketime"
+fi
 stage scope-scan bash -c 'cargo build -q --release -p edgeslot-fleet -p edgeslot-tool && python3 scripts/scope_scan.py >/dev/null'
 if command -v node >/dev/null && node -e 'require("playwright")' 2>/dev/null; then
     stage panel-xss bash -c 'cargo build -q --release -p edgeslot-fleet && python3 scripts/panel_xss_check.py'

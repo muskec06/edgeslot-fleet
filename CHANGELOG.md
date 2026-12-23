@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A device whose clock is wrong is no longer refused for good: the answer
+  names the server's time, signed for that request, and the agent (from
+  the next release on) goes on with it. The system clock is not touched.
+
 ## 0.1.0 — 2026-12-23
 
 The first release. Everything below was tested on x86_64 and i686 and in
