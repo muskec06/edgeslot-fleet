@@ -130,6 +130,9 @@ impl Rollout {
     }
 }
 
+/// Rollouts kept; one that has not ended always is.
+pub const KEEP: usize = 100;
+
 /// A pending target's detail while its maintenance window is closed.
 pub const WAITING: &str = "waiting for its maintenance window";
 
@@ -171,6 +174,40 @@ pub fn plan(n: usize, canary: u32, steps: &[u32]) -> (Vec<usize>, usize) {
         })
         .collect();
     (wave_of, bounds.len())
+}
+
+/// Whether a rollout of the package has not ended yet.
+fn busy(d: &crate::store::Data, package: &str) -> bool {
+    d.rollouts.values().any(|r| {
+        r.package == package && matches!(r.state, State::Proposed | State::Running | State::Paused)
+    })
+}
+
+fn already_active(package: &str) -> Response {
+    Response::error(
+        409,
+        "busy",
+        &format!("a rollout of {package} is already active"),
+    )
+}
+
+/// Removes the oldest ended rollout beyond [`KEEP`], one a second: each
+/// names every device it had, megabytes for a large fleet. The event log
+/// has what it did.
+fn prune(tx: &mut Tx) {
+    if tx.data.rollouts.len() <= KEEP {
+        return;
+    }
+    let old = tx
+        .data
+        .rollouts
+        .values()
+        .filter(|r| matches!(r.state, State::Done | State::RolledBack | State::Aborted))
+        .min_by_key(|r| (r.created, r.id.clone()))
+        .map(|r| r.id.clone());
+    if let Some(id) = old {
+        let _ = tx.remove::<Rollout>(&id);
+    }
 }
 
 /// What a new rollout needs of a device.
@@ -266,18 +303,8 @@ impl App {
                 .map_err(|_| bad("bad_steps", "steps: percentages"))?,
         };
         let num = |k: &str, d: u64| body[k].as_u64().unwrap_or(d);
-        let busy = self.store.read(|d| {
-            d.rollouts.values().any(|r| {
-                r.package == package
-                    && matches!(r.state, State::Proposed | State::Running | State::Paused)
-            })
-        });
-        if busy {
-            return Err(Response::error(
-                409,
-                "busy",
-                &format!("a rollout of {package} is already active"),
-            ));
+        if self.store.read(|d| busy(d, &package)) {
+            return Err(already_active(&package));
         }
         let mut devices = self.targets_for(&selector, &package);
         if devices.is_empty() {
@@ -393,6 +420,7 @@ impl App {
                     tx.keep(r);
                 }
             }
+            prune(tx);
         });
     }
 
@@ -788,16 +816,20 @@ impl App {
                         }
                     );
                     let res = self.store.update(|tx| {
-                        tx.put(r)?;
+                        // Another request may have made one meanwhile.
+                        if busy(&tx.data, &r.package) {
+                            return Err(already_active(&r.package));
+                        }
+                        tx.put(r).map_err(|e| Response::error(500, "store", &e))?;
                         tx.event("rollout.create", "", &who, msg);
-                        Ok::<_, String>(())
+                        Ok(())
                     });
                     match res {
                         Ok(()) => {
                             self.rollouts_tick();
                             Response::json(201, &v)
                         }
-                        Err(e) => Response::error(500, "store", &e),
+                        Err(r) => r,
                     }
                 }
                 Err(r) => r,
@@ -999,6 +1031,29 @@ mod tests {
             .read(|d| d.events.iter().map(|e| e.kind.clone()).collect());
         assert_eq!(kinds.iter().filter(|k| *k == "rollout.wave").count(), 3);
         assert!(kinds.contains(&"rollout.done".to_string()));
+    }
+
+    #[test]
+    fn ended_rollouts_beyond_the_limit_go_the_oldest_first() {
+        let t = fleet("prune", 2);
+        let r = t.create(json!({"package": "meter", "version": "1.1.0"}));
+        t.app.store.update(|tx| {
+            for i in 0..KEEP {
+                let mut old = r.clone();
+                old.id = format!("old{i:03}");
+                old.created = 10 + i as u64;
+                old.state = State::Done;
+                tx.put(old).unwrap();
+            }
+        });
+        for _ in 0..3 {
+            t.app.rollouts_tick();
+        }
+        t.app.store.read(|d| {
+            assert_eq!(d.rollouts.len(), KEEP);
+            assert!(!d.rollouts.contains_key("old000"));
+            assert!(d.rollouts.contains_key("old001") && d.rollouts.contains_key(&r.id));
+        });
     }
 
     #[test]

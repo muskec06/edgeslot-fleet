@@ -64,6 +64,13 @@ pub fn required(method: &str, rest: &[&str]) -> Role {
     }
 }
 
+/// Why a sign-in with the right password fails.
+enum SignIn {
+    WrongCode,
+    Changed,
+    Store(String),
+}
+
 /// A user record (`<data>/users/<name>.json`). The name is the id.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct User {
@@ -162,45 +169,71 @@ impl store::Record for User {
     }
 }
 
-/// PBKDF2 rounds for new passwords (about 0.1 s on a small ARM board's
-/// worth of SHA-256; tests use fewer).
+/// PBKDF2 rounds for new passwords, as OWASP advises for SHA-256 (tests use
+/// fewer). An older hash gets them at its next sign-in.
 #[cfg(not(test))]
-pub const ROUNDS: u32 = 100_000;
+pub const ROUNDS: u32 = 600_000;
 #[cfg(test)]
 pub const ROUNDS: u32 = 1_000;
 pub const MIN_PASSWORD: usize = 10;
 pub const MAX_PASSWORD: usize = 256;
 
-fn hmac_sha256(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
-    use edgeslotd::sha256::{digest, Sha256};
-    let mut k = [0u8; 64];
-    if key.len() > 64 {
-        k[..32].copy_from_slice(&digest(key));
-    } else {
-        k[..key.len()].copy_from_slice(key);
+/// HMAC-SHA256 with the key's two blocks already hashed: they are the same
+/// in every round, and half of the work.
+struct Hmac {
+    inner: edgeslotd::sha256::Sha256,
+    outer: edgeslotd::sha256::Sha256,
+}
+
+impl Hmac {
+    fn new(key: &[u8]) -> Hmac {
+        let mut k = [0u8; 64];
+        if key.len() > 64 {
+            k[..32].copy_from_slice(&edgeslotd::sha256::digest(key));
+        } else {
+            k[..key.len()].copy_from_slice(key);
+        }
+        let mut h = Hmac {
+            inner: Default::default(),
+            outer: Default::default(),
+        };
+        h.inner.update(&k.map(|b| b ^ 0x36));
+        h.outer.update(&k.map(|b| b ^ 0x5c));
+        h
     }
-    let mut inner = Sha256::default();
-    inner.update(&k.map(|b| b ^ 0x36));
-    for p in parts {
-        inner.update(p);
+
+    fn of(&self, parts: &[&[u8]]) -> [u8; 32] {
+        let mut inner = self.inner.clone();
+        for p in parts {
+            inner.update(p);
+        }
+        let mut outer = self.outer.clone();
+        outer.update(&inner.finish());
+        outer.finish()
     }
-    let mut outer = Sha256::default();
-    outer.update(&k.map(|b| b ^ 0x5c));
-    outer.update(&inner.finish());
-    outer.finish()
 }
 
 /// PBKDF2-HMAC-SHA256 with one 32-byte block (RFC 8018).
 pub fn pbkdf2(password: &[u8], salt: &[u8], rounds: u32) -> [u8; 32] {
-    let mut u = hmac_sha256(password, &[salt, &1u32.to_be_bytes()]);
+    let mac = Hmac::new(password);
+    let mut u = mac.of(&[salt, &1u32.to_be_bytes()]);
     let mut out = u;
     for _ in 1..rounds {
-        u = hmac_sha256(password, &[&u]);
+        u = mac.of(&[&u]);
         for (o, b) in out.iter_mut().zip(u) {
             *o ^= b;
         }
     }
     out
+}
+
+/// Whether a stored hash has fewer rounds than a new one would.
+fn outdated(stored: &str) -> bool {
+    stored
+        .split('$')
+        .nth(1)
+        .and_then(|r| r.parse::<u32>().ok())
+        .is_some_and(|r| r < ROUNDS)
 }
 
 pub fn hash_password(password: &str) -> String {
@@ -542,12 +575,11 @@ impl App {
                 )
             });
         };
-        let Some(mut u) = user.filter(|_| ok) else {
+        let Some(u) = user.filter(|_| ok) else {
             fail("wrong user name or password", false);
             return Response::error(401, "unauthorized", "wrong user name or password");
         };
-        let mut how = "panel login";
-        let mut via = "password";
+        let code = code.map(str::trim).filter(|c| !c.is_empty());
         if u.totp.is_some() && self.code_limiter.blocked(&key, now) {
             return Response::error(
                 429,
@@ -555,45 +587,69 @@ impl App {
                 "too many wrong codes for this user; wait a minute",
             );
         }
-        if u.totp.is_some() {
-            match code.map(str::trim).filter(|c| !c.is_empty()) {
-                None => {
-                    return Response::error(
-                        403,
-                        "totp_required",
-                        "enter the code from your authenticator app",
-                    )
-                }
-                Some(c) => match u.second_factor(c, now) {
-                    Some(false) => {
-                        how = "panel login (two-factor)";
-                        via = "password+2fa";
-                    }
-                    Some(true) => {
-                        how = "panel login with a recovery code";
-                        via = "recovery code";
-                    }
-                    None => {
-                        fail("wrong two-factor code", true);
-                        return Response::error(401, "wrong_code", "wrong or used code");
-                    }
-                },
-            }
+        if u.totp.is_some() && code.is_none() {
+            return Response::error(
+                403,
+                "totp_required",
+                "enter the code from your authenticator app",
+            );
         }
-        let secret = self
-            .sessions
-            .open(&u.id, now, Origin::of(req, via, crate::api::SESSION_SECS));
-        u.last_login = now;
-        let (id, role) = (u.id.clone(), u.role);
-        let _ = self.store.update(|tx| {
-            tx.put(u)?;
+        let stronger = outdated(&u.password).then(|| hash_password(password));
+        // The record as it is now, under the lock: hashing took a while.
+        // Meanwhile an admin may have changed the password or removed the
+        // user, or the same code may have signed in elsewhere (faz-39/03).
+        let r = self.store.update(|tx| {
+            let Some(mut u) = tx
+                .data
+                .users
+                .get(&u.id)
+                .filter(|x| x.password == u.password && x.totp == u.totp)
+                .cloned()
+            else {
+                return Err(SignIn::Changed);
+            };
+            let (how, via) = match code.filter(|_| u.totp.is_some()) {
+                None => ("panel login", "password"),
+                Some(c) => match u.second_factor(c, now) {
+                    Some(false) => ("panel login (two-factor)", "password+2fa"),
+                    Some(true) => ("panel login with a recovery code", "recovery code"),
+                    None => return Err(SignIn::WrongCode),
+                },
+            };
+            u.last_login = now;
+            if let Some(h) = stronger {
+                u.password = h;
+            }
+            let (id, role, spent) = (u.id.clone(), u.role, u.totp.is_some());
+            if let Err(e) = tx.put(u) {
+                // A full disk keeps nobody out, unless a code would stay
+                // good for another sign-in.
+                if spent {
+                    return Err(SignIn::Store(e));
+                }
+            }
             tx.event("session.login", "", &id, how);
-            Ok::<_, String>(())
+            // Here, so that who signs the user out after a change finds it.
+            let origin = Origin::of(req, via, crate::api::SESSION_SECS);
+            Ok((id.clone(), role, self.sessions.open(&id, now, origin)))
         });
-        Response::json(200, &json!({"name": id, "role": role})).with_header(
-            "Set-Cookie",
-            &crate::api::session_cookie(req, &secret, crate::api::SESSION_SECS),
-        )
+        match r {
+            Ok((id, role, secret)) => Response::json(200, &json!({"name": id, "role": role}))
+                .with_header(
+                    "Set-Cookie",
+                    &crate::api::session_cookie(req, &secret, crate::api::SESSION_SECS),
+                ),
+            Err(SignIn::WrongCode) => {
+                fail("wrong two-factor code", true);
+                Response::error(401, "wrong_code", "wrong or used code")
+            }
+            Err(SignIn::Changed) => Response::error(
+                401,
+                "unauthorized",
+                "the account just changed; sign in again",
+            ),
+            Err(SignIn::Store(e)) => Response::error(500, "store", &e),
+        }
     }
 
     /// Whether a caller may use only its own account pages: a user without
@@ -608,6 +664,25 @@ impl App {
             })
     }
 
+    /// Saves a user's change to its own account, made from the record `seen`:
+    /// refused when that is not the one kept any more (an admin's change
+    /// must not be undone, a code not used twice).
+    fn save_own(&self, seen: &User, u: User, kind: &str, event: &str) -> Result<(), Response> {
+        self.store.update(|tx| {
+            if tx.data.users.get(&seen.id) != Some(seen) {
+                return Err(Response::error(
+                    409,
+                    "changed",
+                    "the account changed meanwhile; try again",
+                ));
+            }
+            let id = u.id.clone();
+            tx.put(u).map_err(|e| Response::error(500, "store", &e))?;
+            tx.event(kind, "", &id, event);
+            Ok(())
+        })
+    }
+
     /// `/api/v1/users/me/2fa...`: the caller's own second factor.
     fn own_2fa(&self, m: &str, what: Option<&str>, b: &Value, caller: &Caller) -> Response {
         let Some(mut u) = self
@@ -618,17 +693,8 @@ impl App {
             return Response::error(409, "not_a_user", "API tokens have no second factor");
         };
         let now = self.now();
-        let save = |u: User, event: &str| {
-            let id = u.id.clone();
-            let event = event.to_string();
-            self.store
-                .update(|tx| {
-                    tx.put(u)?;
-                    tx.event("user.2fa", "", &id, event);
-                    Ok::<_, String>(())
-                })
-                .map_err(|e| Response::error(500, "store", &e))
-        };
+        let seen = u.clone();
+        let save = |u: User, event: &str| self.save_own(&seen, u, "user.2fa", event);
         match (m, what) {
             // Start: a new secret, shown once; the password proves it is you.
             ("POST", None) => {
@@ -939,19 +1005,15 @@ impl App {
                 if let Err(r) = check_password(new) {
                     return Some(r);
                 }
+                let seen = u.clone();
                 u.password = hash_password(new);
                 let id = u.id.clone();
-                let r = self.store.update(|tx| {
-                    tx.put(u)?;
-                    tx.event("user.password", "", &id, "own password changed");
-                    Ok::<_, String>(())
-                });
-                match r {
+                match self.save_own(&seen, u, "user.password", "own password changed") {
                     Ok(()) => {
                         self.sessions.close_user(&id);
                         Response::new(204, "text/plain", "")
                     }
-                    Err(e) => Response::error(500, "store", &e),
+                    Err(r) => r,
                 }
             }
             ("PATCH", ["users", name]) => {
@@ -1525,6 +1587,66 @@ mod tests {
             .unwrap()
             .1
             .to_string()
+    }
+
+    #[test]
+    fn a_sign_in_never_undoes_a_change_made_meanwhile() {
+        let (app, root, d) = app("meanwhile");
+        let mut u = User::new("ada", Role::Admin, "first password", 1);
+        let (codes, kept) = new_recovery();
+        u.totp = Some(crate::totp::base32(&[7; 20]));
+        u.recovery = kept;
+        // A hash with fewer rounds, as before faz-39/03.
+        let old = u.password.clone();
+        let salt = unhex(old.split('$').nth(2).unwrap()).unwrap();
+        let hash = store::hex(&pbkdf2(b"first password", &salt, 10));
+        u.password = format!("pbkdf2-sha256$10${}${hash}", store::hex(&salt));
+        app.store.update(|tx| tx.put(u)).unwrap();
+
+        // One recovery code, sent from many places at once, is good once.
+        let ok = std::sync::atomic::AtomicUsize::new(0);
+        let gate = std::sync::Barrier::new(8);
+        std::thread::scope(|s| {
+            for k in 0..8 {
+                let (app, ok, gate, code) = (&app, &ok, &gate, &codes[0]);
+                s.spawn(move || {
+                    gate.wait();
+                    let b = json!({"user": "ada", "password": "first password", "code": code});
+                    if try_login(app, k, b).status == 200 {
+                        ok.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+        assert_eq!(ok.into_inner(), 1);
+        let now = app.store.read(|d| d.users["ada"].clone());
+        assert_eq!(now.recovery.len(), RECOVERY_CODES - 1);
+        assert!(!outdated(&now.password), "{}", now.password);
+        assert!(verify_password("first password", &now.password));
+
+        // An admin's new password while the user signs in again and again.
+        let done = std::sync::atomic::AtomicBool::new(false);
+        app.store
+            .update(|tx| tx.put(User::new("bob", Role::Viewer, "first password", 1)))
+            .unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    login(&app, "bob", "first password");
+                }
+            });
+            for k in 0..30 {
+                let b = json!({"password": format!("password number {k}")});
+                let r = call(&app, "PATCH", "/api/v1/users/bob", &root, b);
+                assert_eq!(r.status, 200);
+                let h = app.store.read(|d| d.users["bob"].password.clone());
+                assert!(verify_password(&format!("password number {k}"), &h));
+                let b = json!({"password": "first password"});
+                call(&app, "PATCH", "/api/v1/users/bob", &root, b);
+            }
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

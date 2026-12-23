@@ -352,6 +352,10 @@ fn count(m: &mut BTreeMap<String, u64>, key: &str) {
     }
 }
 
+fn unknown_device() -> Response {
+    Response::error(404, "unknown_device", "no such device: enroll again")
+}
+
 impl App {
     pub(crate) fn is_online(&self, d: &Device, live: Option<&Live>, now: u64) -> bool {
         !d.revoked
@@ -528,11 +532,7 @@ impl App {
             return deny("X-Edgeslot-Nonce: 8-64 letters and digits");
         }
         let Some(d) = self.store.read(|data| data.devices.get(id).cloned()) else {
-            return Err(Response::error(
-                404,
-                "unknown_device",
-                "no such device: enroll again",
-            ));
+            return Err(unknown_device());
         };
         if !edgeslotd::sign::verify_request(
             &d.public_key,
@@ -567,17 +567,19 @@ impl App {
 
     /// `POST /api/v1/devices/<id>/heartbeat`, signed by the device.
     pub fn heartbeat(&self, req: &Request, id: &str) -> Response {
-        let d = match self.device_auth(req, id) {
-            Ok(d) => d,
-            Err(r) => return r,
-        };
+        if let Err(r) = self.device_auth(req, id) {
+            return r;
+        }
         let body = match parse_body(req) {
             Ok(b) => b,
             Err(r) => return r,
         };
         let now = self.now();
         let r = self.store.update(|tx| {
-            let mut d = tx.data.devices.get(id).cloned().unwrap_or(d);
+            // Removed since the check above: it must not come back.
+            let Some(mut d) = tx.data.devices.get(id).cloned() else {
+                return Err(unknown_device());
+            };
             let before = problems(&d.status);
             let key_error = d.status["key_error"].as_str().map(str::to_string);
             let live = tx.data.live.get(id).cloned().unwrap_or_default();
@@ -1459,6 +1461,7 @@ impl App {
                     let gone = tx.remove::<Device>(id)?;
                     tx.data.live.remove(*id);
                     tx.data.dev_days.remove(*id);
+                    tx.data.pin_unsent.remove(*id);
                     if let Some(d) = &gone {
                         tx.event("device.delete", id, &who, format!("{} removed", d.name));
                     }
@@ -1467,6 +1470,7 @@ impl App {
                 match r {
                     Ok(Some(_)) => {
                         self.metrics.forget(id);
+                        self.parker.forget(id);
                         Response::new(204, "text/plain", "")
                     }
                     Ok(None) => Response::error(404, "not_found", "no such device"),
@@ -1676,6 +1680,35 @@ mod tests {
 
     const BEAT: &str = r#"{"version":"0.0.1","arch":"aarch64","every":10,"uptime":5,"mem_kb":900,
         "plugins":[{"name":"meter","version":"1.0.0","state":"running","restarts":0}]}"#;
+
+    #[test]
+    fn a_removed_device_does_not_come_back_with_a_heartbeat_under_way() {
+        let t = setup("gone");
+        let tok = t.enroll_token(r#"{"name":"gone"}"#);
+        for n in 0..60 {
+            let k = t.key(&format!("k{n}"));
+            let id = t.enroll(&tok, &k, "gw").1["device"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            let gate = std::sync::Barrier::new(5);
+            std::thread::scope(|s| {
+                for _ in 0..4 {
+                    s.spawn(|| {
+                        gate.wait();
+                        let _ = (0..500).all(|_| t.signed(&k, &id, BEAT, 1_000_000).0 == 200);
+                    });
+                }
+                gate.wait();
+                let path = format!("/api/v1/devices/{id}");
+                assert_eq!(t.call("DELETE", &path, "", true).0, 204);
+            });
+            t.app.store.read(|d| {
+                assert!(!d.devices.contains_key(&id), "round {n}");
+                assert!(!d.live.contains_key(&id));
+            });
+        }
+    }
 
     #[test]
     fn runtime_and_agent_versions_are_kept_counted_and_filtered() {

@@ -177,6 +177,13 @@ impl Metrics {
         };
         let mut all = self.field_lock();
         let f = all.entry(id.to_string()).or_default();
+        if f.rings.len() >= PREVIEW_KEYS || f.written.len() > 2 * PREVIEW_KEYS {
+            // Names that are not used any more (a plugin's new version
+            // renamed its values) must not keep the new ones out.
+            let day = PREVIEW_STEP * PREVIEW_SLOTS as u64;
+            f.rings.retain(|_, r| r.last + day > now);
+            f.written.retain(|_, w| *w + day > now);
+        }
         for (plugin, p) in plugins {
             let time = p["time"].as_u64().unwrap_or(0).min(now);
             if time == 0 || f.written.get(plugin).is_some_and(|&w| time <= w) {
@@ -720,6 +727,27 @@ mod tests {
         assert_eq!(v["points"], json!([{"time": later, "value": 200.0}]));
         m.forget("d");
         assert!(m.preview_keys("d").is_empty());
+    }
+
+    #[test]
+    fn values_with_new_names_take_the_place_of_old_ones() {
+        let m = Metrics::default();
+        let now = 1_000_000;
+        let of = |at: u64, name: &str| {
+            let v: serde_json::Map<String, Value> = (0..PREVIEW_KEYS)
+                .map(|k| (format!("{name}{k}"), json!(1.5)))
+                .collect();
+            json!({"meter": {"time": at, "values": v}})
+        };
+        let names = |m: &Metrics| m.preview_keys("d")[0].1.clone();
+        m.record_preview("d", now, &of(now, "old"));
+        // The old values are still of use for a day.
+        m.record_preview("d", now + 3600, &of(now + 3600, "new"));
+        assert_eq!(names(&m), "old0");
+        let later = now + 25 * 3600;
+        m.record_preview("d", later, &of(later, "new"));
+        assert_eq!(names(&m), "new0");
+        assert_eq!(m.preview_keys("d").len(), PREVIEW_KEYS);
     }
 
     #[test]

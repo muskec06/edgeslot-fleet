@@ -71,7 +71,7 @@ pub fn state(dir: &Path) -> Result<State, String> {
             let empty = match fs::read_dir(dir) {
                 Ok(it) => it.filter_map(Result::ok).all(|e| {
                     let n = e.file_name();
-                    n == "dist" || n == "dist.new" || n == BACKUPS
+                    n == crate::observe::LOCK_FILE || n == "dist" || n == "dist.new" || n == BACKUPS
                 }),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
                 Err(e) => return Err(format!("{}: {e}", dir.display())),

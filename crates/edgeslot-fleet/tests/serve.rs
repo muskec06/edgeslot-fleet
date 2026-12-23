@@ -476,3 +476,56 @@ fn a_killed_server_keeps_every_confirmed_change() {
     assert!(confirmed.iter().all(|n| *n > 2_000_000), "{confirmed:?}");
     assert!(beats.load(SeqCst) > 100, "{beats:?}");
 }
+
+/// faz-39/03: admin commands beside a running server used to write the
+/// folder themselves: the event chain forked, a write of the server's could
+/// be lost, and a new password had no effect until the next start.
+#[test]
+fn admin_commands_beside_a_running_server_go_through_it() {
+    let (srv, token) = start("beside");
+    let user = |password: &str| {
+        let mut c = Command::new(BIN)
+            .args(["admin", "user", "ada", "--role", "admin", "--data"])
+            .arg(&srv.data)
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(c.stdin.take().unwrap(), "{password}").unwrap();
+        let out = c.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    let sign_in = |password: &str| {
+        let body = format!(r#"{{"user":"ada","password":"{password}"}}"#);
+        json_call(&srv.addr, "POST", "/api/v1/session", &[], &body)
+            .unwrap()
+            .0
+    };
+    // Changes go on meanwhile; none may be refused.
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let done = &done;
+        let (addr, token) = (&srv.addr, &token);
+        let busy = s.spawn(move || {
+            let mut n = 0;
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                let path = "/api/v1/enroll-tokens";
+                let auth = [("Authorization", format!("Bearer {token}"))];
+                let r = json_call(addr, "POST", path, &auth, r#"{"name":"line"}"#).unwrap();
+                assert_eq!(r.0, 201, "{}", r.1);
+                n += 1;
+            }
+            n
+        });
+        user("the first password");
+        assert_eq!(sign_in("the first password"), 200);
+        user("the second password");
+        assert_eq!(sign_in("the first password"), 401);
+        assert_eq!(sign_in("the second password"), 200);
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(busy.join().unwrap() > 0);
+    });
+    let log = get(&srv.addr, &token, "/api/v1/events/export");
+    let log = log.split_once("\r\n\r\n").unwrap().1;
+    edgeslot_tool::audit::verify(log, None).unwrap();
+}

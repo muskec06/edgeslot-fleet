@@ -615,6 +615,19 @@ pub fn take_unsettled() -> Option<String> {
     UNSETTLED.with(|u| u.borrow_mut().take())
 }
 
+/// Reads one record as it is on disk, without opening the store: for an
+/// admin command beside a running server.
+pub fn peek<T: Record>(dir: &Path, id: &str) -> Result<Option<T>, String> {
+    let p = dir.join(T::KIND).join(format!("{id}.json"));
+    match fs::read(&p) {
+        Ok(b) => serde_json::from_slice(&b)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", p.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", p.display())),
+    }
+}
+
 fn load<T: Record>(dir: &Path, d: &mut Data) -> Result<(), String> {
     let kd = dir.join(T::KIND);
     fs::create_dir_all(&kd).map_err(|e| format!("{}: {e}", kd.display()))?;
@@ -836,6 +849,8 @@ impl Store {
         )
     }
 
+    /// Only for who holds the folder's lock: leftovers of a crash are
+    /// removed, and a running server's writes look the same.
     pub fn open(dir: &Path) -> Result<Store, String> {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut d = Data::default();

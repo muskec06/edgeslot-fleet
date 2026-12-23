@@ -49,6 +49,8 @@ board yet (see README, Measurements).
   per-device data.
 - Users with passwords and TOTP, API tokens with expiry, roles scoped to
   labels, sessions, single sign-on with OpenID Connect.
+- Runs for months: old rollouts, alerts, actions and events are removed by
+  count, and `admin` commands beside a running server go through it.
 - Backups from the running server, restore, `history.bin` for field data;
   a data-format marker with a backup before each upgrade and a refusal of
   newer folders.

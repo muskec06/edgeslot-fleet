@@ -103,6 +103,20 @@ struct Parked {
     woken: Response,
 }
 
+/// Connections the kernel holds until a thread takes them, as far as
+/// `net.core.somaxconn` allows (4096 by default).
+const BACKLOG: i32 = 4096;
+
+/// Binds and listens. The standard library lets 128 connections wait; a new
+/// configuration wakes every waiting device at once, they all come back in
+/// the same moment, and each one over the limit is dropped by the kernel and
+/// tried again a second later (faz-39/03).
+pub fn listen(addr: &str) -> std::io::Result<TcpListener> {
+    let l = TcpListener::bind(addr)?;
+    rustix::net::listen(&l, BACKLOG)?;
+    Ok(l)
+}
+
 /// Long-poll connections held without a thread each (a device waiting for
 /// work, faz-22/01): [`Parker::wake`] answers every connection of a key.
 #[derive(Default)]
@@ -227,6 +241,12 @@ impl Parker {
         for p in list {
             answer(p, true);
         }
+    }
+
+    /// The key's device is gone: nothing waits for it any more.
+    pub fn forget(&self, key: &str) {
+        self.wake(key);
+        self.lock().generation.remove(key);
     }
 
     /// Answers every waiting connection.
@@ -865,6 +885,22 @@ mod tests {
 
     fn read(raw: &str) -> Result<Request, ReadError> {
         read_request(&mut io::Cursor::new(raw.as_bytes().to_vec()), 64)
+    }
+
+    #[test]
+    fn a_whole_fleet_may_connect_at_once() {
+        let l = listen("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        // Nobody accepts yet; a dropped connection would take a second.
+        let most: usize = std::fs::read_to_string("/proc/sys/net/core/somaxconn")
+            .map_or(128, |s| s.trim().parse().unwrap());
+        let held: Vec<_> = (0..most.min(600))
+            .map(|i| {
+                TcpStream::connect_timeout(&addr, Duration::from_millis(900))
+                    .unwrap_or_else(|e| panic!("connection {i}: {e}"))
+            })
+            .collect();
+        drop(held);
     }
 
     #[test]

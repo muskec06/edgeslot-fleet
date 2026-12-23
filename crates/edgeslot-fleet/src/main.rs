@@ -9,7 +9,10 @@ use std::sync::Arc;
 
 use edgeslot_fleet::api::{self, App};
 use edgeslot_fleet::http;
+use edgeslot_fleet::inbox::Change;
+use edgeslot_fleet::observe::Lock;
 use edgeslot_fleet::store::Store;
+use edgeslot_fleet::users::User;
 
 const USAGE: &str = "usage:
   edgeslot-fleet serve [--listen 127.0.0.1:8640] [--data DIR] [--workers 8] [--quiet] [--demo N [--story]]
@@ -191,17 +194,23 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         Some("serve") => {
             let a = parse(&args[1..])?;
-            let store = open_data(&a.data)?;
-            // One server a data folder; offline backups check it too.
-            let lock = edgeslot_fleet::observe::Lock::take(&a.data)?.ok_or(format!(
-                "{}: another edgeslot-fleet serves this folder",
-                a.data.display()
-            ))?;
-            if let Some(n) = store.repair_events()? {
-                eprintln!(
-                    "edgeslot-fleet: event log: {n} bytes at its end were not whole (power cut?): set aside"
-                );
-            }
+            // One server a data folder; an admin command holds the lock
+            // for a moment.
+            let mut tries = 0;
+            let lock = loop {
+                match take_lock(&a.data)? {
+                    Some(l) => break l,
+                    None if tries < 20 => tries += 1,
+                    None => {
+                        return Err(format!(
+                            "{}: another edgeslot-fleet serves this folder",
+                            a.data.display()
+                        ))
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            };
+            let store = open_data(&a.data, &lock)?;
             if store.read(|d| d.tokens.is_empty() && d.users.is_empty()) {
                 eprintln!(
                     "edgeslot-fleet: nobody can sign in yet: edgeslot-fleet admin user NAME --data {}",
@@ -332,12 +341,13 @@ fn run(args: &[String]) -> Result<(), String> {
             let ticker = Arc::clone(&app);
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
+                ticker.inbox_tick();
                 ticker.tick();
                 ticker.store.retry_writes();
                 ticker.disk_tick();
             });
-            let listener =
-                TcpListener::bind(&a.listen).map_err(|e| format!("listen {}: {e}", a.listen))?;
+            let listener = edgeslot_fleet::http::listen(&a.listen)
+                .map_err(|e| format!("listen {}: {e}", a.listen))?;
             let addr = listener.local_addr().map_err(|e| e.to_string())?;
             // The first line on stdout names the address (port 0 picks one).
             println!("edgeslot-fleet {} listening on http://{addr}", api::VERSION);
@@ -437,7 +447,6 @@ fn run(args: &[String]) -> Result<(), String> {
                     "--scope: not for an admin token (use --role operator or viewer)".into(),
                 );
             }
-            let store = open_data(&a.data)?;
             let (mut t, secret) = api::new_token(&a.name, a.role);
             t.scope = scope.clone();
             t.expires = a
@@ -449,15 +458,13 @@ fn run(args: &[String]) -> Result<(), String> {
             } else {
                 format!(", scope {}", edgeslot_fleet::scope::text(&scope))
             };
-            store.update(|tx| {
-                tx.put(t)?;
-                tx.event(
-                    "token.create",
-                    "",
-                    "cli",
-                    format!("token {id} ({}{within})", a.name),
-                );
-                Ok::<_, String>(())
+            let event = format!("token {id} ({}{within})", a.name);
+            admin(&a.data, |_| {
+                Ok(Change {
+                    token: Some(t.clone()),
+                    user: None,
+                    event: ("token.create".into(), event.clone()),
+                })
             })?;
             eprintln!("token {id} ({}); shown once:", a.name);
             println!("{secret}");
@@ -484,47 +491,43 @@ fn run(args: &[String]) -> Result<(), String> {
                     edgeslot_fleet::users::MAX_PASSWORD
                 ));
             }
-            let store = open_data(&a.data)?;
-            let old = store.read(|d| d.users.get(&name).cloned());
-            // A password set here keeps the user's second factor unless
-            // --reset-2fa (the way back for a lost phone and no admin).
-            let mut u = old.clone().unwrap_or_else(|| {
-                edgeslot_fleet::users::User::new(
-                    &name,
-                    a.role,
-                    password,
-                    edgeslot_fleet::store::now(),
-                )
-            });
-            u.role = a.role;
-            if let Some(s) = &a.scope {
-                u.scope = s.clone();
-            }
-            if u.role == edgeslot_fleet::users::Role::Admin && !u.scope.is_empty() {
-                return Err(
-                    "--scope: an admin cannot have a scope (--scope \"\" clears it)".into(),
-                );
-            }
-            u.password = edgeslot_fleet::users::hash_password(password);
-            if a.reset_2fa {
-                u.totp = None;
-                u.totp_pending = None;
-                u.recovery.clear();
-            }
-            let kind = if old.is_some() {
-                "user.update"
-            } else {
-                "user.create"
-            };
-            store.update(|tx| {
-                tx.put(u)?;
-                tx.event(
-                    kind,
-                    "",
-                    "cli",
-                    format!("user {name} ({})", a.role.as_str()),
-                );
-                Ok::<_, String>(())
+            admin(&a.data, |old| {
+                // A password set here keeps the user's second factor unless
+                // --reset-2fa (the way back for a lost phone and no admin).
+                let old = old(&name)?;
+                let kind = if old.is_some() {
+                    "user.update"
+                } else {
+                    "user.create"
+                };
+                let mut u = old.unwrap_or_else(|| {
+                    edgeslot_fleet::users::User::new(
+                        &name,
+                        a.role,
+                        password,
+                        edgeslot_fleet::store::now(),
+                    )
+                });
+                u.role = a.role;
+                if let Some(s) = &a.scope {
+                    u.scope = s.clone();
+                }
+                if u.role == edgeslot_fleet::users::Role::Admin && !u.scope.is_empty() {
+                    return Err(
+                        "--scope: an admin cannot have a scope (--scope \"\" clears it)".into(),
+                    );
+                }
+                u.password = edgeslot_fleet::users::hash_password(password);
+                if a.reset_2fa {
+                    u.totp = None;
+                    u.totp_pending = None;
+                    u.recovery.clear();
+                }
+                Ok(Change {
+                    token: None,
+                    user: Some(u),
+                    event: (kind.into(), format!("user {name} ({})", a.role.as_str())),
+                })
             })?;
             eprintln!("user {name} ({}) saved", a.role.as_str());
             Ok(())
@@ -550,8 +553,27 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// The lock file `serve` holds in its data folder.
-const LOCK: &str = edgeslot_fleet::observe::LOCK_FILE;
+/// Takes the folder's lock (`Ok(None)`: a server holds it).
+fn take_lock(data: &std::path::Path) -> Result<Option<Lock>, String> {
+    std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
+    Lock::take(data)
+}
+
+/// Makes an admin command's change: in the folder, or through the server
+/// that runs on it ([`edgeslot_fleet::inbox`]). `make` gets the way to read
+/// a user as it is.
+fn admin(
+    data: &std::path::Path,
+    make: impl FnOnce(&dyn Fn(&str) -> Result<Option<User>, String>) -> Result<Change, String>,
+) -> Result<(), String> {
+    if let Some(lock) = take_lock(data)? {
+        let store = open_data(data, &lock)?;
+        return make(&|n| Ok(store.read(|d| d.users.get(n).cloned())))?.make(&store);
+    }
+    edgeslot_fleet::upgrade::state(data)?;
+    let c = make(&|n| edgeslot_fleet::store::peek(data, n))?;
+    edgeslot_fleet::inbox::send(data, &c, std::time::Duration::from_secs(15))
+}
 
 /// `admin backup`: from the running server (`--url`, consistent under its
 /// lock) or from the folder of a stopped one (`--data`).
@@ -583,7 +605,13 @@ fn backup(args: &[String]) -> Result<(), String> {
                     s => Err(format!("backup request: HTTP {s}")),
                 })
         }
-        None => folder_backup(&a.data, a.no_history, &mut f),
+        None => match Lock::take(&a.data)? {
+            Some(lock) => folder_backup(&a.data, a.no_history, &mut f, &lock),
+            None => Err(format!(
+                "{}: a server is running on this folder: use --url (consistent under its lock)",
+                a.data.display()
+            )),
+        },
     };
     let r = r.and_then(|()| f.sync_all().map_err(|e| e.to_string()));
     if let Err(e) = r {
@@ -606,15 +634,8 @@ fn folder_backup(
     data: &std::path::Path,
     no_history: bool,
     f: &mut std::fs::File,
+    _held: &Lock,
 ) -> Result<(), String> {
-    let lock = edgeslotd::lockfile::try_lock(&data.join(LOCK))
-        .map_err(|e| format!("{}: {e}", data.display()))?;
-    if lock.is_none() {
-        return Err(format!(
-            "{}: a server is running on this folder: use --url (consistent under its lock)",
-            data.display()
-        ));
-    }
     // Checked and then streamed from the file (faz-30/05); a damaged one
     // stays out: restore would refuse it.
     let mut history = (!no_history)
@@ -640,8 +661,18 @@ fn folder_backup(
 /// Opens a data folder for `serve` and the admin commands (faz-34/02): a
 /// new one is marked with this server's format; an older one is backed up
 /// into `upgrade-backups/` first; a newer one is refused before anything
-/// is written.
-fn open_data(data: &std::path::Path) -> Result<Store, String> {
+/// is written. The end of the event log is made whole.
+fn open_data(data: &std::path::Path, lock: &Lock) -> Result<Store, String> {
+    let store = open_folder(data, lock)?;
+    if let Some(n) = store.repair_events()? {
+        eprintln!(
+            "edgeslot-fleet: event log: {n} bytes at its end were not whole (power cut?): set aside"
+        );
+    }
+    Ok(store)
+}
+
+fn open_folder(data: &std::path::Path, lock: &Lock) -> Result<Store, String> {
     use edgeslot_fleet::upgrade::{self, State};
     match upgrade::state(data)? {
         State::Current => Store::open(data),
@@ -660,7 +691,7 @@ fn open_data(data: &std::path::Path) -> Result<Store, String> {
                 .mode(0o600)
                 .open(&tmp)
                 .map_err(|e| format!("{}: {e}", tmp.display()))?;
-            let r = folder_backup(data, false, &mut f)
+            let r = folder_backup(data, false, &mut f, lock)
                 .and_then(|()| f.sync_all().map_err(|e| e.to_string()));
             if let Err(e) = r {
                 let _ = std::fs::remove_file(&tmp);

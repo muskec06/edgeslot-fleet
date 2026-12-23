@@ -370,7 +370,7 @@ starts. One the device rolled back fails the device, as for a plugin.
 | --- | --- |
 | `POST /api/v1/rollouts/preview` `{"package","selector","canary","steps"}` | matching devices, wave sizes, their current versions |
 | `POST /api/v1/rollouts` `{"package","version","selector","canary","steps","soak","max_restarts","max_failures","timeout","deadline"}` | 201 the rollout; 400 unknown version (with `--repo`) or no devices; 409 another active rollout of the package |
-| `GET /api/v1/rollouts` | newest first, with counts per device state |
+| `GET /api/v1/rollouts` | newest first, with counts per device state; past 100 the oldest ended one is removed (the event log keeps what it did) |
 | `GET /api/v1/rollouts/<id>` | with every target: wave, state, previous version, detail, name |
 | `POST /api/v1/rollouts/<id>/pause\|resume\|abort\|rollback` | the rollout; 409 when the state does not allow it |
 | `POST /api/v1/rollouts/<id>/approve\|reject` `{"note"}` | a proposed rollout (`serve --require-approval`); approve: an admin other than its proposer (403 `own_proposal`), reject: any admin or the proposer (withdraw); 409 when it is not proposed |
@@ -437,7 +437,11 @@ nobody's doing (a device went offline) reaches the disk within about half a minu
 after a cut the log's end may be half written, and the server moves that
 end to `events.cut-<time>.jsonl`, notes it as `log.repaired` and goes on
 with a chain that verifies. `serve` holds a lock on
-`DIR/serve.lock`: one server a folder.
+`DIR/serve.lock`: one server a folder. `admin token` and `admin user` take
+it too; while a server runs they leave the change in `DIR/inbox/`, the
+server makes it within a second like any other change, and the command
+waits for that (15 s at most, then it says that nothing was changed). A
+password set this way signs the user out everywhere.
 
 **One change to many devices** (faz-39/02): labels of a selection or an
 import, a rollout's wave and its rollback, a bulk action. The change as a
@@ -852,7 +856,8 @@ Labels: keys and values of 1–63 characters from `a-z A-Z 0-9 . _ - /`.
 Each operator signs in with a user name and password
 (`edgeslot-fleet admin user NAME --role admin` reads it from stdin; then
 the panel's "Users & access" page). Passwords are stored as
-PBKDF2-HMAC-SHA256 (100 000 rounds, 16-byte salt); user sessions live in
+PBKDF2-HMAC-SHA256 (600 000 rounds, 16-byte salt; a hash from before with
+fewer is renewed at the next sign-in); user sessions live in
 memory, so a restart signs everybody out. API tokens stay for scripts and
 carry a role too (tokens made before roles are admin tokens).
 

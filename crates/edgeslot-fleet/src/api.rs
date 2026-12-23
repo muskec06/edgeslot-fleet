@@ -276,9 +276,14 @@ impl App {
         };
         let now = store::now();
         if now.saturating_sub(t.last_used) >= LAST_USED_EVERY {
-            let mut t2 = t.clone();
-            t2.last_used = now;
-            let _ = self.store.update(|tx| tx.put(t2));
+            let _ = self.store.update(|tx| {
+                // As it is now: one revoked since must not come back.
+                let Some(mut t) = tx.data.tokens.get(&t.id).cloned() else {
+                    return Ok(());
+                };
+                t.last_used = now;
+                tx.put(t)
+            });
         }
         Some(Caller {
             token: t.id,

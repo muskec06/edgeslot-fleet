@@ -18,9 +18,9 @@ path = "src/main.rs"
 [dependencies]
 # Signatures and digests come from the runtime library (D-138): no new
 # dependencies for the fleet server.
-edgeslotd = { git = "https://github.com/muskec06/edgeslot", rev = "446f70d998e993e394f1142196866a4372df91c0" }
+edgeslotd = { git = "https://github.com/muskec06/edgeslot", rev = "8ab00b585631ba7fa5957a218ee30d7fe6b939d6" }
 # Already in the tree (runtime, SDK): poll() for the HTTP reader (faz-22/07).
-rustix = { version = "1.1.6", features = ["event"] }
+rustix = { version = "1.1.6", features = ["event", "net"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # Already in the tree (runtime): SCHED_IDLE for the history writer (faz-26/01).
 libc = "0.2"
@@ -28,4 +28,4 @@ libc = "0.2"
 signal-hook = { version = "0.4.6", default-features = false }
 serde_json = "1.0.157"  # RUSTSEC-2026-0649, -0650, -0659
 # The signed repository index, read the way devices read it (faz-19/01).
-edgeslot-tool = { git = "https://github.com/muskec06/edgeslot", rev = "446f70d998e993e394f1142196866a4372df91c0" }
+edgeslot-tool = { git = "https://github.com/muskec06/edgeslot", rev = "8ab00b585631ba7fa5957a218ee30d7fe6b939d6" }
