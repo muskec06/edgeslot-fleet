@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-38/04-faz38-kapisi — tamam (bu commit)
+### faz-38/04-faz38-kapisi — tamam (8fe56c4)
 - Kapı: scripts/gate_faz38.py 48/48 (ilk koşu 46/48; iki kontrol düzeltmeden sonra yeniden) → results/2026-12-23-gate-faz38.json. x86_64, arm64 ve armv7 VM'de 24/24
 - Kapının yakaladığı gerileme: 38/03'ten sonra nginx ardında 5000 cihazda nabız p99 40–46 → 291–432 ms. Neden: nabız kaydı artık cihazın beklemesini uyandırmıyor, beklemeler hep birlikte bitiyordu. Düzeltme: her cihaz kendi anında (D-236): 51–55 ms; kapıda 45 ms → results/2026-12-23-wait-turns.json
 - Yedekte en uzun nabız 14,4 / 25,0 / 15,3 ms (< 35, üç koşu)
