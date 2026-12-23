@@ -4,10 +4,10 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-38/04-faz38-kapisi
+**Sıradaki adım:** faz-39/00-elektrik-kesintisi
 **Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
-**Son rapor:** docs/reports/2026-12-23-faz-38-ara.md
-**Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı)
+**Son rapor:** docs/reports/2026-12-23-faz-38-faz-sonu.md
+**Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı)
 
 ## Fazlar
 
@@ -51,19 +51,20 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | 35 | Yayının kalan açıkları: systemd altında sunucu, küçük günlük kaydı, CI sürüm derlemesi | 6 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; yayın kullanıcıda, D-226) |
 | 36 | Sürüm 0.1.0 ve ilk kullanıcı: sürüm dosyaları, temiz makinede kurulum, imza anahtarı devri | 5 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı, D-227) |
 | 37 | ARM'da ilk kullanıcı, TLS önünde sunucu, kayıt deposunda anahtar listesi | 4 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı) |
-| 38 | armv7 Debian, sertifika uyarısı, TLS ardında yük, kilit dışında kayıt | 5 | aktif (kapı: devam, D-233) |
+| 38 | armv7 Debian, sertifika uyarısı, TLS ardında yük, kilit dışında kayıt | 5 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı) |
+| 39 | Sahadaki arızalar: elektrik kesintisi, dolu disk, toplu değişiklik kilidi, uzun koşu | 5 | aktif (kapı: devam, D-237) |
 
-## Faz 38
+## Faz 39
 
-**İlk kullanıcı yolu 32 bit armv7 Debian VM'de (BeagleBone sınıfı), sertifika bitmeden uyarı, TLS vekili ardında çok cihazla ölçüm, cihaz kaydının depo kilidi dışında yazılması; kapıda yayın sorusu yeniden. Kart yok (D-049): ölçümler x86 ya da öykünülmüş.**
+**Sahadaki arızalar: fiş çekilir, disk dolar, büyük bir değişiklik filoyu bekletir, sistem aylarca çalışır. Her biri gerçek ikililerle sınanır, bulunan açık düzeltilir; kapıda yayın sorusu yeniden. Kart yok (D-049): ölçümler x86 ya da öykünülmüş.**
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-armv7-debian-ilk-kullanici](steps/faz-38/00-armv7-debian-ilk-kullanici.md) | tamam | (d4b9f4f) |
-| [01-sertifika-suresi-uyarisi](steps/faz-38/01-sertifika-suresi-uyarisi.md) | tamam | (0a87540) |
-| [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | tamam | (f910bcf) |
-| [03-kilit-disinda-kayit](steps/faz-38/03-kilit-disinda-kayit.md) | tamam | (0d10484) |
-| [04-faz38-kapisi](steps/faz-38/04-faz38-kapisi.md) | bekliyor |  |
+| [00-elektrik-kesintisi](steps/faz-39/00-elektrik-kesintisi.md) | bekliyor |  |
+| [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | bekliyor |  |
+| [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | bekliyor |  |
+| [03-uzun-kosu](steps/faz-39/03-uzun-kosu.md) | bekliyor |  |
+| [04-faz39-kapisi](steps/faz-39/04-faz39-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
@@ -81,6 +82,14 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-38/04-faz38-kapisi — tamam (bu commit)
+- Kapı: scripts/gate_faz38.py 48/48 (ilk koşu 46/48; iki kontrol düzeltmeden sonra yeniden) → results/2026-12-23-gate-faz38.json. x86_64, arm64 ve armv7 VM'de 24/24
+- Kapının yakaladığı gerileme: 38/03'ten sonra nginx ardında 5000 cihazda nabız p99 40–46 → 291–432 ms. Neden: nabız kaydı artık cihazın beklemesini uyandırmıyor, beklemeler hep birlikte bitiyordu. Düzeltme: her cihaz kendi anında (D-236): 51–55 ms; kapıda 45 ms → results/2026-12-23-wait-turns.json
+- Yedekte en uzun nabız 14,4 / 25,0 / 15,3 ms (< 35, üç koşu)
+- Ölçüt değişti: 1000 cihazlık toplu değişiklik sınırı artık 1000 ms ya da diskin aynı andaki 1000 `fsync` süresinin 1,5 katı. İlk koşuda 1027 ms'ydi; gerileme değil (dönüşümlü ortanca eski 879, yeni 922 ms)
+- Açık/sorun: o toplu değişiklik boyunca depo kilitli, bütün filo bekler → faz-39/02
+- Karar: D-237 (devam); yayın kullanıcıya yeniden soruldu
+
 ### faz-38/03-kilit-disinda-kayit — tamam (0d10484)
 - Ne var: `Tx::put_later` + `Store::write_later` (tek yazıcı iş parçacığı): nabzın yenileme kaydı kilit dışında; aynı cihazın yeni yazması ya da silinmesi kuyruktakini düşürür, sürmekte olanı bekler. Kapanışta kuyruk boşaltılır; `/metrics` `records_waiting`, `record_write_errors` (D-235)
 - Ölçüm (yedek sürerken en uzun nabız, 10k + 10k, x86; kart ölçülmedi): 16,7 / 11,6 / 20,3 ms (önce 41–52, hedef < 35); `--history-by` ile 15,5 / 12,9 ms → results/2026-12-23-record-after-lock.json
@@ -95,9 +104,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Reload: kimse kopmaz, bellek bir süre 283 MB. Restart: herkes bir kez kopar; benzetilen cihazlar (1 s sonra dener) 4 s'de döndü, gerçek ajan bir sonraki turunu bekler
 - Düzeltildi: kopan bekleme bağlantısı süresi dolana dek sayılıyor ve cihazın 4 yerinden birini tutuyordu (5000 cihaz 9493 görünüyordu); nginx erişim günlüğü günde 0,9 GB (1000) / 3,9 GB (5000) büyüyordu → belgede `access_log off`; sunucu başarılı nabız ve beklemeyi journal'a yazmaz
 - Açık/sorun: p99 farkının ne kadarı ölçüm düzeneğinden (cihaz tarafındaki ikinci nginx) geliyor, ayrılmadı
-
-### faz-38/01-sertifika-suresi-uyarisi — tamam (0a87540)
-- Ne var: src/tls.rs: https `--public-url` varsa sunucu sertifikanın bitişini curl ile okur (günde bir; uyarı açıkken saatte, dolmuş ya da okunamıyorken dakikada bir). Yerleşik uyarılar `tls.expiring` (21 gün, 7 gün, bitiş; her aşama yeniden bildirir) ve `tls.unread` (bir gün okunamazsa); Alerts sayfasında tarih kutusu, `/info` `tls`, `/metrics` `tls_certificate_expiry_seconds` (D-234)
-- Sınandı: 4 birim testi; Debian 12 x86_64 VM'de 24/24: dolan sertifikada uyarı açıldı, yenilemeden 36 s sonra elle bir şey yapmadan kapandı (öykünülmüş) → results/2026-12-23-vm-first-user-watch.json. ARM VM'ler bu üç yeni kontrolle koşulmadı (38/04 kapısı koşar)
-- Yan düzeltme: Alerts sayfasında açık uyarı yokken onay simgesi kartı kaplıyordu
-- Açık/sorun: sunucu kendi dış adına ulaşabilmeli; ulaşamazsa `/etc/hosts` satırı (FLEET.md). Webhook'a gidiş birim testinde kuyruğa kadar sınandı

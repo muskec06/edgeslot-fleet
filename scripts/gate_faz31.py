@@ -37,6 +37,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -189,6 +190,24 @@ def check_sessions(fleet, w, procs):
     return ok, r
 
 
+def disk_1000():
+    """Milliseconds for 1000 small files written as the server does
+    (temporary file, fsync, rename), where the server's data folder was."""
+    d = tempfile.mkdtemp(prefix="es-raw-")
+    try:
+        t0 = time.monotonic()
+        for i in range(1000):
+            p = os.path.join(d, str(i))
+            with open(p + ".tmp", "wb") as f:
+                f.write(b"x" * 900)
+                f.flush()
+                os.fsync(f.fileno())
+            os.rename(p + ".tmp", p + ".json")
+        return round((time.monotonic() - t0) * 1000)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def check_bulk_events(fleet, w, procs):
     data = os.path.join(w, "bulkev")
     os.makedirs(data)
@@ -226,6 +245,10 @@ def check_bulk_events(fleet, w, procs):
         r["thousand"] = json.loads(p.stdout[p.stdout.index("{"):])["new"]
     except ValueError:
         r["thousand"] = {"rc": p.returncode, "tail": (p.stdout + p.stderr)[-400:]}
+    # 1000 records are 1000 fsyncs: on a slow disk most of the time is the
+    # disk's (faz-38/04: 343-974 ms bare on one machine within minutes).
+    r["disk_1000_fsyncs_ms"] = disk_1000()
+    r["limit_ms"] = max(1000, round(1.5 * r["disk_1000_fsyncs_ms"]))
     unit = cargo_tests("bulk_events", ["cargo", "test", "-q", "-p", "edgeslot-fleet", "--lib", "bulk"])
     r["unit"] = unit
     t = r["thousand"]
@@ -233,7 +256,7 @@ def check_bulk_events(fleet, w, procs):
           and r["scoped"] == [r["izmir_devices"], f"labels +team=field; channel beta on {r['izmir_devices']} of your device(s)"]
           and r["device_page"] and r["verify"][0] == 0
           and isinstance(t, list) and len(t) == 3
-          and all(x["changed"] == 1000 and x["event_lines"] == 1 and x["ms"] < 1000 for x in t) and unit["ok"])
+          and all(x["changed"] == 1000 and x["event_lines"] == 1 and x["ms"] < r["limit_ms"] for x in t) and unit["ok"])
     return ok, r
 
 

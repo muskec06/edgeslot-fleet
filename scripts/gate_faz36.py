@@ -86,8 +86,9 @@ def check_version():
 
 
 def check_first_user(arch="x86_64"):
-    if os.geteuid() != 0 or not shutil.which("debootstrap") or not shutil.which(f"qemu-system-{arch}"):
-        return False, {"skipped": f"needs root, debootstrap and qemu-system-{arch}"}
+    qemu = "qemu-system-" + ("arm" if arch == "armv7" else arch)
+    if os.geteuid() != 0 or not shutil.which("debootstrap") or not shutil.which(qemu):
+        return False, {"skipped": f"needs root, debootstrap and {qemu}"}
     d = tempfile.mkdtemp(prefix="es-g36vm-")
     try:
         out = os.path.join(d, "vm.json")
