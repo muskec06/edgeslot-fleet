@@ -62,7 +62,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | [00-armv7-debian-ilk-kullanici](steps/faz-38/00-armv7-debian-ilk-kullanici.md) | tamam | (d4b9f4f) |
 | [01-sertifika-suresi-uyarisi](steps/faz-38/01-sertifika-suresi-uyarisi.md) | tamam | (0a87540) |
 | [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | tamam | (f910bcf) |
-| [03-kilit-disinda-kayit](steps/faz-38/03-kilit-disinda-kayit.md) | tamam | (bu commit) |
+| [03-kilit-disinda-kayit](steps/faz-38/03-kilit-disinda-kayit.md) | tamam | (0d10484) |
 | [04-faz38-kapisi](steps/faz-38/04-faz38-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -81,7 +81,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-38/03-kilit-disinda-kayit — tamam (bu commit)
+### faz-38/03-kilit-disinda-kayit — tamam (0d10484)
 - Ne var: `Tx::put_later` + `Store::write_later` (tek yazıcı iş parçacığı): nabzın yenileme kaydı kilit dışında; aynı cihazın yeni yazması ya da silinmesi kuyruktakini düşürür, sürmekte olanı bekler. Kapanışta kuyruk boşaltılır; `/metrics` `records_waiting`, `record_write_errors` (D-235)
 - Ölçüm (yedek sürerken en uzun nabız, 10k + 10k, x86; kart ölçülmedi): 16,7 / 11,6 / 20,3 ms (önce 41–52, hedef < 35); `--history-by` ile 15,5 / 12,9 ms → results/2026-12-23-record-after-lock.json
 - Kaydı dışarı almak tek başına yetmedi (70 / 53 / 42 ms): asıl neden, yedek döngüsünün kilidi bırakıp hemen geri alması (adil olmayan kilit; `yield_now` da yetmiyor). Tutuşlar arasına 0,2 ms bekleme kondu; cihaz günleri örneği ve anlık görüntüsü de parça parça
