@@ -773,7 +773,7 @@ impl App {
                 if let Some(mut d) = tx.data.devices.get(&id).cloned() {
                     let name = d.name.clone();
                     d.last_seen = d.last_seen.max(seen);
-                    let _ = tx.put(d);
+                    tx.keep(d);
                     tx.event(
                         "device.offline",
                         &id,

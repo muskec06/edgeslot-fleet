@@ -1,0 +1,229 @@
+{
+ "step": "faz-39/01-dolu-disk",
+ "date": "2026-12-23",
+ "machine": "x86_64 cloud VM, ext4 on loop devices (40 MB, 24 MB); board: not measured",
+ "passed": "35/35",
+ "checks": [
+  {
+   "part": "server",
+   "check": "the server starts",
+   "ok": true
+  },
+  {
+   "part": "server",
+   "check": "changes are confirmed",
+   "ok": true,
+   "note": "{'label 200': 1, 'token 201': 1, 'config 201': 1}"
+  },
+  {
+   "part": "server",
+   "check": "full: events wait in memory",
+   "ok": true,
+   "note": "40"
+  },
+  {
+   "part": "server",
+   "check": "full: operators can sign in",
+   "ok": true,
+   "note": "[200]"
+  },
+  {
+   "part": "server",
+   "check": "full: a person can sign in",
+   "ok": true
+  },
+  {
+   "part": "server",
+   "check": "full: changes that cannot be written are refused",
+   "ok": true,
+   "note": "{'label 500': 25, 'token 500': 25, 'config 500': 25, 'delete 500': 1}"
+  },
+  {
+   "part": "server",
+   "check": "full: what is confirmed holds, what is refused is not there",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server",
+   "check": "full: devices are listed",
+   "ok": true
+  },
+  {
+   "part": "server",
+   "check": "full: the free space is a metric",
+   "ok": true,
+   "note": "0"
+  },
+  {
+   "part": "server",
+   "check": "full: an alert is open",
+   "ok": true
+  },
+  {
+   "part": "server",
+   "check": "heartbeats were answered all the time",
+   "ok": true,
+   "note": "321 {} "
+  },
+  {
+   "part": "server",
+   "check": "full: the server starts after a SIGKILL",
+   "ok": true,
+   "note": "ror 28)\nedgeslot-fleet: history: /tmp/es-full-v7hd3zuy/server/data/history.log: No space left on device (os error 28)\nedgeslot-fleet: /tmp/es-full-v7hd3zuy/server/data/events.jsonl: No space left on device (os error 28); events wait in memory\nedgeslot-fleet 0.1.0 listening on http://127.0.0.1:38347\n"
+  },
+  {
+   "part": "server",
+   "check": "full: what was confirmed survived",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server",
+   "check": "space again: changes are confirmed at once",
+   "ok": true,
+   "note": "{'label 200': 1, 'token 201': 1, 'config 200': 1}"
+  },
+  {
+   "part": "server",
+   "check": "space again: the alert closes",
+   "ok": true
+  },
+  {
+   "part": "server",
+   "check": "space again: the event log verifies",
+   "ok": true,
+   "note": "ull-v7hd3zuy/export.jsonl: 164 events, chain intact, signed at 1798025912 by server key f7a437350212bc7ce74160fee2533a8afdf45b6c3104add76a378050ac02c226 (named by the file: compare it with server.pub)"
+  },
+  {
+   "part": "server",
+   "check": "the server starts again",
+   "ok": true
+  },
+  {
+   "part": "server",
+   "check": "everything confirmed is there",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server",
+   "check": "the event log verifies after a restart",
+   "ok": true,
+   "note": "ull-v7hd3zuy/export.jsonl: 166 events, chain intact, signed at 1798025915 by server key f7a437350212bc7ce74160fee2533a8afdf45b6c3104add76a378050ac02c226 (named by the file: compare it with server.pub)"
+  },
+  {
+   "part": "server",
+   "check": "no temporary files are left",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server",
+   "check": "nothing was lost of the history",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "device",
+   "check": "the plugin runs and the device reports",
+   "ok": true
+  },
+  {
+   "part": "device",
+   "check": "an update that does not fit leaves the last free space",
+   "ok": true,
+   "note": "3137536"
+  },
+  {
+   "part": "device",
+   "check": "the device says why",
+   "ok": true
+  },
+  {
+   "part": "device",
+   "check": "full: the plugin was not restarted",
+   "ok": true,
+   "note": "15920"
+  },
+  {
+   "part": "device",
+   "check": "full: the old version is active and whole",
+   "ok": true,
+   "note": "1.0.0"
+  },
+  {
+   "part": "device",
+   "check": "full: the device keeps reporting",
+   "ok": true
+  },
+  {
+   "part": "device",
+   "check": "full: its free space reaches the server",
+   "ok": true,
+   "note": "0"
+  },
+  {
+   "part": "device",
+   "check": "full: after a SIGKILL edgeslotd starts the plugin",
+   "ok": true
+  },
+  {
+   "part": "device",
+   "check": "full: the agent starts",
+   "ok": true
+  },
+  {
+   "part": "device",
+   "check": "space again: the update is made",
+   "ok": true,
+   "note": "2.0.0"
+  },
+  {
+   "part": "device",
+   "check": "space again: the new version runs",
+   "ok": true,
+   "note": "['v2', '16176', '3', 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx']"
+  },
+  {
+   "part": "device",
+   "check": "space again: the configuration is applied",
+   "ok": true
+  },
+  {
+   "part": "device",
+   "check": "space again: the log of a running plugin goes on",
+   "ok": true,
+   "note": "3, 33667 bytes"
+  },
+  {
+   "part": "device",
+   "check": "no version was given up",
+   "ok": true,
+   "note": "[]"
+  }
+ ],
+ "server": {
+  "answers_while_full": {
+   "label 500": 25,
+   "token 500": 25,
+   "config 500": 25,
+   "delete 500": 1
+  },
+  "heartbeats": 321,
+  "latency_ms": {
+   "max": 2.02,
+   "p50": 0.73,
+   "p90": 0.88,
+   "p99": 1.065
+  },
+  "server_said": [
+   "edgeslot-fleet N.N.N listening on http://N.N.N.N:N",
+   "edgeslot-fleet: /tmp/es-full-vNhdNzuy/server/data/events.jsonl: No space left on device (os error N); events wait in memory",
+   "edgeslot-fleet: /tmp/es-full-vNhdNzuy/server/data/events.jsonl: written again",
+   "edgeslot-fleet: history saved (snapshot, N bytes, N ms, lock held at most N ms)",
+   "edgeslot-fleet: history: /tmp/es-full-vNhdNzuy/server/data/history.log: No space left on device (os error N)"
+  ]
+ },
+ "device": {}
+}

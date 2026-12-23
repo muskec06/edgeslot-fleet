@@ -138,7 +138,7 @@ pub fn mark_sent(tx: &mut store::Tx, device: &str, now: u64) {
     for mut a in sent {
         a.state = "sent".into();
         a.sent = now;
-        let _ = tx.put(a);
+        tx.keep(a);
     }
 }
 

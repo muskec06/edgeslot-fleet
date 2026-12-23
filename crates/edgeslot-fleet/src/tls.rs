@@ -19,6 +19,7 @@ use crate::store;
 
 /// The rule id of both built-in alerts: no rule record.
 pub const BUILTIN_RULE: &str = "builtin-tls";
+const SUBJECT: &str = "Server certificate";
 pub const EXPIRING_KIND: &str = "tls.expiring";
 pub const UNREAD_KIND: &str = "tls.unread";
 
@@ -228,24 +229,49 @@ impl App {
                     c.end.saturating_sub(now).div_ceil(DAY)
                 ),
             };
-            self.tls_alert(EXPIRING_KIND, stage, message, now);
+            self.builtin_alert(BUILTIN_RULE, EXPIRING_KIND, SUBJECT, stage, message, now);
         }
         let (fine, long, error) = unread;
         if fine || long {
             let message = format!(
                 "the certificate of {url} could not be read for a day, so its end is not watched: {error}"
             );
-            self.tls_alert(UNREAD_KIND, u8::from(long), message, now);
+            self.builtin_alert(
+                BUILTIN_RULE,
+                UNREAD_KIND,
+                SUBJECT,
+                u8::from(long),
+                message,
+                now,
+            );
         }
+    }
+
+    /// The stage a built-in alert is open at (0: it is not).
+    pub(crate) fn builtin_stage(&self, builtin: &str, kind: &str) -> u8 {
+        self.store.read(|d| {
+            d.alerts
+                .values()
+                .find(|a| a.rule == builtin && a.kind == kind && a.closed == 0)
+                .map_or(0, |a| a.key.parse().unwrap_or(0))
+        })
     }
 
     /// Brings one built-in alert to `stage` (0: closed). A higher stage
     /// than before notifies again, also when it was silenced.
-    fn tls_alert(&self, kind: &str, stage: u8, message: String, now: u64) {
+    pub(crate) fn builtin_alert(
+        &self,
+        builtin: &str,
+        kind: &str,
+        subject: &str,
+        stage: u8,
+        message: String,
+        now: u64,
+    ) {
         let find = |d: &store::Data| {
             d.alerts
                 .values()
-                .find(|a| a.rule == BUILTIN_RULE && a.kind == kind && a.closed == 0)
+                .find(|a| a.rule == builtin && a.kind == kind && a.closed == 0)
                 .cloned()
         };
         let key = stage.to_string();
@@ -255,7 +281,7 @@ impl App {
                 let mut a = was?;
                 a.closed = now;
                 tx.event("alert.resolved", "", "", format!("{}: resolved", a.subject));
-                tx.put(a.clone()).ok()?;
+                tx.keep(a.clone());
                 return Some((a, "resolved"));
             }
             let raised = was.as_ref().map_or(0, |a| a.key.parse::<u8>().unwrap_or(0)) < stage;
@@ -267,11 +293,11 @@ impl App {
             }
             let mut a = was.unwrap_or_else(|| Alert {
                 id: format!("a{}", store::hex(&store::random(5))),
-                rule: BUILTIN_RULE.into(),
+                rule: builtin.into(),
                 kind: kind.into(),
                 key: String::new(),
                 device: String::new(),
-                subject: "Server certificate".into(),
+                subject: subject.into(),
                 message: String::new(),
                 opened: now,
                 closed: 0,
@@ -289,7 +315,7 @@ impl App {
                     format!("{}: {}", a.subject, a.message),
                 );
             }
-            tx.put(a.clone()).ok()?;
+            tx.keep(a.clone());
             raised.then_some((a, "open"))
         });
         let Some((a, state)) = news else { return };
@@ -306,7 +332,7 @@ impl App {
                 .collect()
         });
         let rule = AlertRule {
-            id: BUILTIN_RULE.into(),
+            id: builtin.into(),
             name: a.subject.clone(),
             kind: a.kind.clone(),
             minutes: 0,

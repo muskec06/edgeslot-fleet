@@ -333,6 +333,8 @@ fn run(args: &[String]) -> Result<(), String> {
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 ticker.tick();
+                ticker.store.retry_writes();
+                ticker.disk_tick();
             });
             let listener =
                 TcpListener::bind(&a.listen).map_err(|e| format!("listen {}: {e}", a.listen))?;

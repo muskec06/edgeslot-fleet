@@ -1275,7 +1275,7 @@ impl App {
                 };
                 let ev = advance(&tx.data, &mut s, now);
                 if tx.data.configs.get(&id) != Some(&s) {
-                    let _ = tx.put(s);
+                    tx.keep(s);
                 }
                 for (kind, msg) in ev {
                     tx.event(kind, "", "", msg);

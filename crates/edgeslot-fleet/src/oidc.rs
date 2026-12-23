@@ -922,8 +922,9 @@ mod tests {
             app.clock.store(t, std::sync::atomic::Ordering::Relaxed);
             get(&app, "/api/v1/info", Some(&c)).status
         };
-        // From when it was opened: the clock may have ticked since `now`.
-        let opened = list.iter().map(|x| x.opened).max().unwrap();
+        // From when it was opened (`c` is the first of the list's sessions):
+        // the clock may have ticked since `now`, and between the two.
+        let opened = list.iter().map(|x| x.opened).min().unwrap();
         assert_eq!(at(opened + 7199), 200);
         assert_eq!(at(opened + 7200), 401);
         for (w, expect) in why.iter().zip([

@@ -163,7 +163,10 @@ impl App {
         let probe = dir.join(".readyz.tmp");
         std::fs::write(&probe, b"ok")
             .and_then(|()| std::fs::remove_file(&probe))
-            .map_err(|e| format!("data folder not writable: {e}"))?;
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&probe);
+                format!("data folder not writable: {e}")
+            })?;
         match self.lock.get() {
             Some(l) if !l.held(dir) => Err("the data folder lock file is gone".into()),
             _ => Ok(()),
@@ -283,6 +286,26 @@ impl App {
             "Device records that could not be written, since the start.",
             failed,
         );
+        gauge(
+            &mut o,
+            "unwritten",
+            "Events and records only memory has because the disk is full.",
+            self.store.unwritten(),
+        );
+        if let Some((free, total)) = edgeslotd::install::disk_space(self.store.dir()) {
+            gauge(
+                &mut o,
+                "disk_free_bytes",
+                "Free space where the data folder is.",
+                free,
+            );
+            gauge(
+                &mut o,
+                "disk_total_bytes",
+                "Size of the disk the data folder is on.",
+                total,
+            );
+        }
         if self.tls_url().is_some() {
             gauge(
                 &mut o,

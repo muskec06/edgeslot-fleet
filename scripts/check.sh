@@ -55,6 +55,20 @@ stage workflows python3 scripts/workflow_check.py
 if command -v shellcheck >/dev/null; then
     stage shellcheck bash -c 'shellcheck -s sh scripts/install_fleet.sh scripts/test_install_fleet.sh && shellcheck scripts/release_fleet.sh scripts/release_fleet_ci.sh scripts/public_src.sh scripts/sync_runtime.sh scripts/check.sh'
 fi
+# The server and a device on full disks (faz-39/01), side by side.
+if [ "$(id -u)" = 0 ] && losetup -f >/dev/null 2>&1; then
+    disk_full() {
+        cargo build -q --release -p edgeslot-fleet -p edgeslotd -p edgeslot-tool --bins --example fleet_load || return 1
+        python3 scripts/disk_full.py --no-build --only server & local s=$!
+        local rc=0
+        python3 scripts/disk_full.py --no-build --only device || rc=1
+        wait "$s" || rc=1
+        return $rc
+    }
+    stage disk-full disk_full
+else
+    echo "info  disk-full skipped: needs root and loop devices"
+fi
 stage scope-scan bash -c 'cargo build -q --release -p edgeslot-fleet -p edgeslot-tool && python3 scripts/scope_scan.py >/dev/null'
 if command -v node >/dev/null && node -e 'require("playwright")' 2>/dev/null; then
     stage panel-xss bash -c 'cargo build -q --release -p edgeslot-fleet && python3 scripts/panel_xss_check.py'

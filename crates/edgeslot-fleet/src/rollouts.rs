@@ -178,7 +178,7 @@ fn set_pin(tx: &mut Tx, id: &str, package: &str, version: Option<&str>) {
             Some(v) => d.pins.insert(package.to_string(), v.to_string()),
             None => d.pins.remove(package),
         };
-        let _ = tx.put(d);
+        tx.keep(d);
     }
 }
 
@@ -354,7 +354,7 @@ impl App {
                 self.step(tx, &mut r, now);
                 if r != before {
                     r.updated = now;
-                    let _ = tx.put(r);
+                    tx.keep(r);
                 }
             }
         });

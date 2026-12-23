@@ -14,6 +14,7 @@ pub mod demo;
 pub mod devdays;
 pub mod devices;
 pub mod diff;
+pub mod disk;
 pub mod dist;
 pub mod fill;
 pub mod groups;

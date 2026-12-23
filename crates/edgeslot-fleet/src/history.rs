@@ -425,7 +425,12 @@ impl App {
                 .create(true)
                 .mode(0o600)
                 .open(&path)?;
-            f.write_all(&bytes)?;
+            // Records behind half a one would never be read.
+            let len = f.metadata()?.len();
+            if let Err(e) = f.write_all(&bytes) {
+                f.set_len(len)?;
+                return Err(e);
+            }
             if trial() == "nosync" {
                 return Ok(());
             }

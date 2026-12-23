@@ -250,6 +250,8 @@ fn heartbeat(sim: &Sim, i: usize, t: u64, rng: &mut Lcg) -> Value {
         "uptime": t.saturating_sub(sim.booted),
         "mem_kb": memory(sim, i, t, rng),
         "mem_total_kb": sim.mem_total,
+        "disk_free_kb": 5_200_000 - (i as u64 * 977_123) % 3_900_000,
+        "disk_total_kb": 7_400_000,
         "channel": "stable",
         "plugins": plugins,
         "failed": sim.failed.iter().map(|(n, v)| json!([n, v])).collect::<Vec<_>>(),

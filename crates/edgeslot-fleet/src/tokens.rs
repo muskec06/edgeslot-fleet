@@ -192,7 +192,7 @@ impl App {
                         "",
                         format!("token {} ({}) expired", t.id, t.name),
                     );
-                    let _ = tx.put(t.clone());
+                    tx.keep(t.clone());
                 }
                 if t.expires == 0 || t.expires > now + WARN_SECS {
                     continue;
@@ -221,7 +221,7 @@ impl App {
                 match open {
                     Some(mut a) if a.message != message => {
                         a.message = message;
-                        let _ = tx.put(a);
+                        tx.keep(a);
                     }
                     Some(_) => {}
                     None => {
@@ -244,7 +244,7 @@ impl App {
                             "",
                             format!("{}: {}", a.subject, a.message),
                         );
-                        let _ = tx.put(a);
+                        tx.keep(a);
                     }
                 }
             }
@@ -263,7 +263,7 @@ impl App {
                     "",
                     format!("{}: no longer expiring", a.subject),
                 );
-                let _ = tx.put(a);
+                tx.keep(a);
             }
         });
     }

@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-39/01-dolu-disk
-**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-39/02-toplu-degisiklik-kilidi
+**Rapor sayacı:** 2/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-23-faz-38-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı)
 
@@ -61,7 +61,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00-elektrik-kesintisi](steps/faz-39/00-elektrik-kesintisi.md) | tamam | (3c749f6) |
-| [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | bekliyor |  |
+| [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | tamam | (bu commit) |
 | [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | bekliyor |  |
 | [03-uzun-kosu](steps/faz-39/03-uzun-kosu.md) | bekliyor |  |
 | [04-faz39-kapisi](steps/faz-39/04-faz39-kapisi.md) | bekliyor |  |
@@ -82,6 +82,14 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-39/01-dolu-disk — tamam (bu commit)
+- Ne var: `scripts/disk_full.py` (check.sh'te `disk-full`): 60 ve 24 MB'lık gerçek ext4 disklerde sunucu ve cihaz, başka bir program diski son bloğa dek doldururken. 35/35 (art arda 3 koşu + kontrol) → results/2026-12-23-disk-full.json; x86, kart ölçülmedi
+- Cihazda bulunup düzeltilen (açık depo 446f70d): diskte yer yokken başlaması gereken plugin yer açılsa da "failed" kalıyordu; sağlam yeni sürüm geri alınıp kara listeye giriyordu; plugin günlüğü bir yazma hatasından sonra susuyordu; sığmayan güncelleme son yeri de dolduruyordu; yapılandırma "failed" kalabiliyordu
+- Diskten bağımsız bulunan: deneme süresindeki sürüm yapılandırma değişikliğiyle yeniden başlatılınca "çöktü" sayılıp geri alınabiliyordu; düzeltildi, testi var
+- Sunucuda (D-239): yazılamayan olay bellekte bekler, zincir bozulmaz; fsync hatası artık "tamam" değil; 39/00'daki günlük onarımı dolu diskte açılışı engelliyordu, düzeltildi. `disk.low` uyarısı, Alerts sayfasında kart, `/metrics` `disk_free_bytes`, `unwritten`; cihazın boş yeri nabızda ve sayfasında
+- Yeniden sınandı: 20 elektrik kesintisi, 528 değişiklik, 0 kayıp. 39/00'da düzeltilen oidc testinin düzeltmesi eksikti (yanlış oturum), tamamlandı
+- Açık/sorun: cihazın az yeri için uyarı kuralı yok (yalnız görünür); inode bitmesi ve salt okunura dönen disk sınanmadı
+
 ### faz-39/00-elektrik-kesintisi — tamam (3c749f6)
 - Ne var: `scripts/power_cut.py`: sunucu + edgeslotd bir VM'de; diski betiğin NBD sunucusu, flush edilmeyen yazı kesintide kaybolur. Kesinti onaydan ya da kurulumdan hemen sonra veya rastgele anda
 - Önce (20 kesinti): olay zinciri ilk kesintiden sonra hep bozuk, 5 onaylı değişiklik kayıp (cihaz, etiket, kayıt jetonu). Sonra (40 kesinti, 1062 değişiklik, 137 kurulum): 0 kayıp, 0 açılmayan; fsync'siz kontrol dosyası 40/40 kayboldu (öykünülmüş; kart ölçülmedi) → results/2026-12-23-power-cut.json
@@ -96,10 +104,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Ölçüt değişti: 1000 cihazlık toplu değişiklik sınırı artık 1000 ms ya da diskin aynı andaki 1000 `fsync` süresinin 1,5 katı. İlk koşuda 1027 ms'ydi; gerileme değil (dönüşümlü ortanca eski 879, yeni 922 ms)
 - Açık/sorun: o toplu değişiklik boyunca depo kilitli, bütün filo bekler → faz-39/02
 - Karar: D-237 (devam); yayın kullanıcıya yeniden soruldu
-
-### faz-38/03-kilit-disinda-kayit — tamam (0d10484)
-- Ne var: `Tx::put_later` + `Store::write_later` (tek yazıcı iş parçacığı): nabzın yenileme kaydı kilit dışında; aynı cihazın yeni yazması ya da silinmesi kuyruktakini düşürür, sürmekte olanı bekler. Kapanışta kuyruk boşaltılır; `/metrics` `records_waiting`, `record_write_errors` (D-235)
-- Ölçüm (yedek sürerken en uzun nabız, 10k + 10k, x86; kart ölçülmedi): 16,7 / 11,6 / 20,3 ms (önce 41–52, hedef < 35); `--history-by` ile 15,5 / 12,9 ms → results/2026-12-23-record-after-lock.json
-- Kaydı dışarı almak tek başına yetmedi (70 / 53 / 42 ms): asıl neden, yedek döngüsünün kilidi bırakıp hemen geri alması (adil olmayan kilit; `yield_now` da yetmiyor). Tutuşlar arasına 0,2 ms bekleme kondu; cihaz günleri örneği ve anlık görüntüsü de parça parça
-- Sınandı: sıra, yarış ve yazma hatası birim testleri; `tests/serve.rs`: nabızlar ve etiket değişiklikleri sürerken 3 kez SIGKILL, klasör açılıyor, onaylanan hiçbir değişiklik kaybolmuyor
-- Açık/sorun: SIGKILL süreç ölümünü sınar, elektrik kesintisini değil (fsync sırası aynı, sınanmadı). `history_load.py --history-by` eklendi

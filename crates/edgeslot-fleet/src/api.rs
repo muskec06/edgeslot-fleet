@@ -335,7 +335,21 @@ impl App {
 
     pub fn handle(&self, req: &Request) -> Response {
         let t0 = std::time::Instant::now();
+        store::take_unsettled();
         let mut resp = self.route(req);
+        // A change is confirmed only when it is on disk with its event. Not
+        // so for signing in and out: someone must be able to come and look.
+        if let Some(e) = store::take_unsettled() {
+            let signing =
+                req.path.starts_with("/api/v1/session") || req.path.starts_with("/api/v1/oidc/");
+            if resp.status < 300 && req.method != "GET" && !signing {
+                resp = Response::error(
+                    500,
+                    "not_durable",
+                    &format!("the change is made but may not survive a restart: {e}"),
+                );
+            }
+        }
         self.stats
             .record(crate::observe::class(&req.path), resp.status, t0.elapsed());
         resp.headers.extend([
@@ -469,6 +483,7 @@ impl App {
                 v["require_2fa"] =
                     json!(self.require_2fa.load(std::sync::atomic::Ordering::Relaxed));
                 v["tls"] = self.tls_view();
+                v["disk"] = self.disk_view();
                 v["audit_anchor"] = self.anchors.view(caller.role >= Role::Admin);
                 Response::json(200, &v)
             }

@@ -220,6 +220,14 @@ pub struct Data {
     /// When `seen` was last pruned (once a second, not per request).
     pub seen_pruned: u64,
     pub events: VecDeque<Event>,
+    /// Event lines that could not be written yet (a full disk), oldest
+    /// first; `event_lines` and `last_event` count them already.
+    pub unwritten: VecDeque<String>,
+    /// Events dropped because too many lines wait.
+    pub missed: u64,
+    log_failing: bool,
+    /// Records of [`Tx::keep`] that are in memory only.
+    unsaved: BTreeMap<(&'static str, String), Vec<u8>>,
     /// Size at which the event log rotates; 0: [`EVENTS_MAX_BYTES`].
     pub events_max: u64,
     /// Fleet counts sampled by the server's tick, newest last (memory only).
@@ -512,7 +520,75 @@ fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
         f.sync_all()?;
         fs::rename(&tmp, path)
     })();
+    if r.is_err() {
+        // On a full disk it would hold the last blocks.
+        let _ = fs::remove_file(&tmp);
+    }
     r.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Event lines kept in memory while the disk is full.
+const UNWRITTEN_MAX: usize = 10_000;
+
+/// Appends the lines that wait, all or none: half a line would break the
+/// chain for good. While they cannot be written they wait in memory, in
+/// order, and the chain already counts them.
+fn write_events(dir: &Path, d: &mut Data) {
+    if d.unwritten.is_empty() {
+        return;
+    }
+    let p = dir.join(EVENTS_FILE);
+    let text: String = d.unwritten.iter().map(String::as_str).collect();
+    let r = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&p)
+        .and_then(|mut f| {
+            let len = f.metadata()?.len();
+            if let Err(e) = f.write_all(text.as_bytes()) {
+                f.set_len(len)?;
+                return Err(e);
+            }
+            Ok(len + text.len() as u64)
+        });
+    let len = match r {
+        Ok(len) => len,
+        Err(e) => {
+            if !d.log_failing {
+                eprintln!(
+                    "edgeslot-fleet: {}: {e}; events wait in memory",
+                    p.display()
+                );
+            }
+            d.log_failing = true;
+            return;
+        }
+    };
+    d.unwritten.clear();
+    if std::mem::take(&mut d.log_failing) {
+        eprintln!("edgeslot-fleet: {}: written again", p.display());
+    }
+    let max = match d.events_max {
+        0 => EVENTS_MAX_BYTES,
+        m => m,
+    };
+    if len > max {
+        match rotate(dir) {
+            Ok(gone) => d.event_lines = d.event_lines.saturating_sub(gone),
+            Err(e) => eprintln!("edgeslot-fleet: {}: {e}", p.display()),
+        }
+    }
+}
+
+thread_local! {
+    /// Why a change this thread made is not safely on disk, if it is not.
+    static UNSETTLED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Takes what [`Store::update`] could not make durable on this thread since
+/// the last call: the change is made, but must not be confirmed.
+pub fn take_unsettled() -> Option<String> {
+    UNSETTLED.with(|u| u.borrow_mut().take())
 }
 
 fn load<T: Record>(dir: &Path, d: &mut Data) -> Result<(), String> {
@@ -710,7 +786,18 @@ impl Store {
             return Ok(None);
         }
         let cut = self.dir.join(format!("events.cut-{}.jsonl", now()));
-        write_atomic(&cut, &bytes[good..])?;
+        // On a full disk the server must start all the same.
+        let kept = match write_atomic(&cut, &bytes[good..]) {
+            Ok(()) => format!(
+                "kept in {}",
+                cut.file_name().unwrap_or_default().to_string_lossy()
+            ),
+            Err(e) if edgeslotd::install::no_space(&e) => format!(
+                "not kept, the disk is full; their SHA-256: {}",
+                edgeslotd::sha256::hex(&edgeslotd::sha256::digest(&bytes[good..]))
+            ),
+            Err(e) => return Err(e),
+        };
         let f = OpenOptions::new().write(true).open(&p).map_err(err)?;
         f.set_len(good as u64).map_err(err)?;
         f.sync_all().map_err(err)?;
@@ -724,13 +811,12 @@ impl Store {
                 "log.repaired",
                 "",
                 "",
-                format!(
-                    "{n} bytes at the log's end were not whole (power cut?); kept in {}",
-                    cut.file_name().unwrap_or_default().to_string_lossy()
-                ),
+                format!("{n} bytes at the log's end were not whole (power cut?); {kept}"),
             )
         });
-        self.sync_log()?;
+        if let Err(e) = self.sync_log() {
+            eprintln!("edgeslot-fleet: event log: {e}");
+        }
         Ok(Some(n))
     }
 
@@ -738,6 +824,10 @@ impl Store {
     /// and leaves the server, or a line lost with the power would look
     /// removed.
     pub fn sync_log(&self) -> Result<(), String> {
+        let waiting = self.read(|d| d.unwritten.len() as u64 + d.missed);
+        if waiting > 0 {
+            return Err(format!("{waiting} events wait for disk space"));
+        }
         sync_events(&self.dir)
     }
 }
@@ -822,6 +912,7 @@ impl Store {
                 }
             }
         }
+        out.extend(d.unwritten.iter().flat_map(|l| l.bytes()));
         let count = out.split(|b| *b == b'\n').filter(|l| !l.is_empty()).count() as u64;
         (out, count, d.last_event.clone())
     }
@@ -880,13 +971,23 @@ impl Store {
         let r = f(&mut tx);
         let touched = std::mem::take(&mut tx.touched);
         let durable = !tx.dirs.is_empty() || tx.durable_event;
+        // Someone's own event that is still in memory only.
+        let waits = tx.durable_event
+            && !(tx.data.unwritten.is_empty() && tx.data.missed == 0 && tx.data.unsaved.is_empty());
         let ticket = durable.then(|| self.settle.note(&tx.dirs, tx.events));
         drop(tx);
-        if let Some(Err(e)) = ticket.map(|t| self.settle.settle(&self.dir, t)) {
-            self.backlog
-                .errors
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            eprintln!("edgeslot-fleet: {e}");
+        let failed = match ticket.map(|t| self.settle.settle(&self.dir, t)) {
+            Some(Err(e)) => {
+                self.backlog
+                    .errors
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                eprintln!("edgeslot-fleet: {e}");
+                Some(e)
+            }
+            _ => waits.then(|| "part of it waits for disk space".to_string()),
+        };
+        if failed.is_some() {
+            UNSETTLED.with(|u| *u.borrow_mut() = failed);
         }
         if let Some(hook) = self.on_put.get() {
             for (kind, id) in touched {
@@ -894,6 +995,54 @@ impl Store {
             }
         }
         r
+    }
+
+    /// Writes what a full disk kept in memory; the server calls it every
+    /// second.
+    pub fn retry_writes(&self) {
+        {
+            let d = self.data.lock().unwrap_or_else(|p| p.into_inner());
+            if d.unwritten.is_empty() && d.missed == 0 && d.unsaved.is_empty() {
+                return;
+            }
+        }
+        self.update(|tx| {
+            write_events(tx.dir, &mut tx.data);
+            tx.events = true;
+            tx.dirs.insert("");
+            if tx.data.unwritten.is_empty() && tx.data.missed > 0 {
+                let n = std::mem::take(&mut tx.data.missed);
+                tx.event(
+                    "log.missed",
+                    "",
+                    "",
+                    format!("{n} events were not recorded: the disk was full"),
+                );
+            }
+            while let Some(((kind, id), bytes)) = tx.data.unsaved.pop_first() {
+                // A device's record may have changed since (its heartbeats).
+                let bytes = match tx.data.devices.get(&id).filter(|_| kind == Device::KIND) {
+                    Some(d) => {
+                        tx.backlog.claim(&id);
+                        record_bytes(d).unwrap_or(bytes)
+                    }
+                    None => bytes,
+                };
+                if write_whole(&tx.dir.join(kind).join(format!("{id}.json")), &bytes).is_err() {
+                    tx.data.unsaved.insert((kind, id), bytes);
+                    break;
+                }
+                tx.dirs.insert(kind);
+            }
+        });
+        // Nobody waits for an answer here.
+        take_unsettled();
+    }
+
+    /// Event lines and records only memory has (a full disk).
+    pub fn unwritten(&self) -> usize {
+        let d = self.data.lock().unwrap_or_else(|p| p.into_inner());
+        d.unwritten.len() + d.unsaved.len()
     }
 
     /// Sets the hook told about every record written (once).
@@ -1115,9 +1264,25 @@ impl Tx<'_> {
         }
         write_whole(&self.dir.join(T::KIND).join(format!("{id}.json")), &bytes)?;
         self.dirs.insert(T::KIND);
+        self.data.unsaved.remove(&(T::KIND, id.clone()));
         self.touched.push((T::KIND, id.clone()));
         T::table(&mut self.data).insert(id, r);
         Ok(())
+    }
+
+    /// [`Tx::put`] for what the server noticed by itself (an alert, an
+    /// expiry): when the disk is full memory has it all the same and the
+    /// disk gets it later, or the server would notice it anew each second.
+    pub fn keep<T: Record + Clone>(&mut self, r: T) {
+        let id = r.id().to_string();
+        let bytes = record_bytes(&r);
+        if self.put(r.clone()).is_err() && valid_id(&id) {
+            if let Ok(b) = bytes {
+                self.data.unsaved.insert((T::KIND, id.clone()), b);
+                self.touched.push((T::KIND, id.clone()));
+                T::table(&mut self.data).insert(id, r);
+            }
+        }
     }
 
     /// A device record that only repeats what the device itself reported
@@ -1160,6 +1325,7 @@ impl Tx<'_> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{}: {e}", p.display())),
         }
+        self.data.unsaved.remove(&(T::KIND, id.to_string()));
         Ok(T::table(&mut self.data).remove(id))
     }
 
@@ -1208,37 +1374,19 @@ impl Tx<'_> {
         };
         self.events = true;
         self.durable_event |= !actor.is_empty();
-        let p = self.dir.join(EVENTS_FILE);
         if self.data.event_lines == 0 {
             self.dirs.insert(""); // a new file: its name too
         }
-        let line = serde_json::to_string(&e).unwrap_or_default();
-        self.data.last_event = edgeslot_tool::audit::line_hash(&line);
-        self.data.event_lines += 1;
-        let line = line + "\n";
-        let max = match self.data.events_max {
-            0 => EVENTS_MAX_BYTES,
-            m => m,
-        };
-        let r = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&p)
-            .and_then(|mut f| {
-                f.write_all(line.as_bytes())?;
-                f.metadata()
-            })
-            .and_then(|m| {
-                if m.len() > max {
-                    let gone = rotate(self.dir)?;
-                    self.data.event_lines = self.data.event_lines.saturating_sub(gone);
-                    Ok(())
-                } else {
-                    Ok(())
-                }
-            });
-        if let Err(err) = r {
-            eprintln!("edgeslot-fleet: {}: {err}", p.display());
+        if self.data.unwritten.len() >= UNWRITTEN_MAX {
+            // Outside the chain, which has no gap: counted, and said so in
+            // it once there is space.
+            self.data.missed += 1;
+        } else {
+            let line = serde_json::to_string(&e).unwrap_or_default();
+            self.data.last_event = edgeslot_tool::audit::line_hash(&line);
+            self.data.event_lines += 1;
+            self.data.unwritten.push_back(line + "\n");
+            write_events(self.dir, &mut self.data);
         }
         self.data.events.push_back(e);
         if self.data.events.len() > EVENTS_IN_MEMORY {
@@ -1316,6 +1464,73 @@ mod tests {
         fs::write(&f, &edited).unwrap();
         assert_eq!(Store::open(&dir).unwrap().repair_events(), Ok(None));
         assert_eq!(fs::read(&f).unwrap(), edited);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn events_wait_for_space_in_order_and_the_chain_holds() {
+        let dir = tmp("log-full");
+        let s = Store::open(&dir).unwrap();
+        s.update(|tx| tx.event("t", "", "ada", "before"));
+        assert_eq!(take_unsettled(), None);
+        // /dev/full answers every write as a full disk does.
+        let (log, aside) = (dir.join(EVENTS_FILE), dir.join("aside"));
+        fs::rename(&log, &aside).unwrap();
+        std::os::unix::fs::symlink("/dev/full", &log).unwrap();
+        s.update(|tx| tx.event("t", "", "", "nobody asked"));
+        assert_eq!(take_unsettled(), None);
+        s.update(|tx| tx.event("t", "", "ada", "full"));
+        assert!(take_unsettled().is_some(), "confirmed without its event");
+        s.retry_writes();
+        assert_eq!((s.unwritten(), take_unsettled()), (2, None));
+        assert!(s.sync_log().is_err());
+        // The head and the log agree meanwhile.
+        assert_eq!(s.event_head().0, 3);
+        s.read(|d| assert_eq!(d.events.len(), 3));
+        // More than memory keeps: counted.
+        s.data.lock().unwrap().missed = 7;
+        fs::remove_file(&log).unwrap();
+        fs::rename(&aside, &log).unwrap();
+        s.retry_writes();
+        assert_eq!(s.unwritten(), 0);
+        s.sync_log().unwrap();
+        let (text, count, last) = s.event_log();
+        let text = String::from_utf8(text).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!((count, lines.len()), (4, 4));
+        assert!(lines[3].contains("7 events were not recorded"));
+        assert_eq!(last, edgeslot_tool::audit::line_hash(lines[3]));
+        for w in lines.windows(2) {
+            let e: Event = serde_json::from_str(w[1]).unwrap();
+            assert_eq!(e.prev, edgeslot_tool::audit::line_hash(w[0]));
+        }
+        assert_eq!(Store::open(&dir).unwrap().event_head(), (4, last));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_the_server_noticed_is_kept_until_it_can_be_written() {
+        let dir = tmp("keep");
+        let s = Store::open(&dir).unwrap();
+        let gone = dir.join("gone");
+        fs::rename(dir.join("devices"), &gone).unwrap();
+        s.update(|tx| tx.keep(device("a", "1")));
+        s.update(|tx| tx.keep(device("b", "1")));
+        assert!(s.update(|tx| tx.put(device("c", "1"))).is_err());
+        s.read(|d| assert_eq!(d.devices.keys().collect::<Vec<_>>(), ["a", "b"]));
+        assert_eq!(s.unwritten(), 2);
+        // Changed and removed meanwhile: the newest state counts.
+        s.data
+            .lock()
+            .unwrap()
+            .devices
+            .insert("a".into(), device("a", "2"));
+        s.update(|tx| tx.remove::<Device>("b")).unwrap();
+        fs::rename(&gone, dir.join("devices")).unwrap();
+        s.retry_writes();
+        assert_eq!(s.unwritten(), 0);
+        assert_eq!(on_disk(&dir, "a").unwrap().version, "2");
+        assert!(on_disk(&dir, "b").is_none() && on_disk(&dir, "c").is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 

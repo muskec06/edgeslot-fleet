@@ -12,6 +12,13 @@
 | [03-kilit-disinda-kayit](../steps/faz-38/03-kilit-disinda-kayit.md) | tamam | (0d10484) |
 | [04-faz38-kapisi](../steps/faz-38/04-faz38-kapisi.md) | tamam | (8fe56c4) |
 
+### faz-38/03-kilit-disinda-kayit — tamam (0d10484)
+- Ne var: `Tx::put_later` + `Store::write_later` (tek yazıcı iş parçacığı): nabzın yenileme kaydı kilit dışında; aynı cihazın yeni yazması ya da silinmesi kuyruktakini düşürür, sürmekte olanı bekler. Kapanışta kuyruk boşaltılır; `/metrics` `records_waiting`, `record_write_errors` (D-235)
+- Ölçüm (yedek sürerken en uzun nabız, 10k + 10k, x86; kart ölçülmedi): 16,7 / 11,6 / 20,3 ms (önce 41–52, hedef < 35); `--history-by` ile 15,5 / 12,9 ms → results/2026-12-23-record-after-lock.json
+- Kaydı dışarı almak tek başına yetmedi (70 / 53 / 42 ms): asıl neden, yedek döngüsünün kilidi bırakıp hemen geri alması (adil olmayan kilit; `yield_now` da yetmiyor). Tutuşlar arasına 0,2 ms bekleme kondu; cihaz günleri örneği ve anlık görüntüsü de parça parça
+- Sınandı: sıra, yarış ve yazma hatası birim testleri; `tests/serve.rs`: nabızlar ve etiket değişiklikleri sürerken 3 kez SIGKILL, klasör açılıyor, onaylanan hiçbir değişiklik kaybolmuyor
+- Açık/sorun: SIGKILL süreç ölümünü sınar, elektrik kesintisini değil (fsync sırası aynı, sınanmadı). `history_load.py --history-by` eklendi
+
 ### faz-38/02-tls-ardinda-yuk — tamam (f910bcf)
 - Ölçüm (scripts/tls_load.py; Debian 12'nin nginx 1.22'si, belgedeki blok, her istekte yeni TLS el sıkışması; x86, 4 çekirdek, üretici aynı makinede; kart ölçülmedi) → results/2026-12-23-tls-load.json
 - Belgedeki ayar, 5000 bekleyen cihaz: hata 0, nabız p99 45–47 ms (vekilsiz 9), nginx bir çekirdeğin %27'si, 151 MB. 1000 cihaz: p99 8 ms (vekilsiz 1,5)

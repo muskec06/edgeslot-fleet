@@ -1224,7 +1224,7 @@ function deviceView(id) {
       $("#d-tiles").innerHTML = [
         ["server", "Runtime", d.version || "—", [`agent ${d.agent || "—"}`, d.arch, `channel ${d.channel}`, ...notKept, s.trusted_keys ? `trusts key${s.trusted_keys.length === 1 ? "" : "s"} ${s.trusted_keys.join(", ")}` : "", s.key_error ? `key list not applied: ${s.key_error}` : ""].filter(Boolean).join(" · ")],
         ["clock", "Uptime", dur(s.uptime), `heartbeat every ${d.every || "—"} s${winFoot(d)}`],
-        ["memory", "Memory used", mb(s.mem_kb), memTotal ? `of ${mb(memTotal)} (${pct(s.mem_kb, memTotal)}%)` : ""],
+        ["memory", "Memory used", mb(s.mem_kb), [memTotal ? `of ${mb(memTotal)} (${pct(s.mem_kb, memTotal)}%)` : "", s.disk_total_kb ? `disk ${mb(s.disk_free_kb)} free of ${mb(s.disk_total_kb)}` : ""].filter(Boolean).join(" · ")],
         ["box", "Plugins", `${(s.plugins || []).length}`, d.problems.length ? `${d.problems.length} need attention` : "all healthy"],
       ]
         .map(
@@ -3062,6 +3062,7 @@ const ALERT_KIND = {
 const BUILTIN_ALERT = {
   "tls.expiring": ["Certificate ends", "shield"],
   "tls.unread": ["Certificate not read", "shield"],
+  "disk.low": ["Server disk", "box"],
 };
 function ruleWhen(r) {
   const m = r.minutes;
@@ -3098,6 +3099,16 @@ function tlsBox(info) {
     ${t.error ? `<div class="bad-ink">Could not be read: ${h(t.error)}</div>` : ""}</div></div></section>`;
 }
 
+// The space where the server keeps its data (faz-39/01).
+function diskBox(info) {
+  const el = $("#al-disk");
+  const d = info.disk;
+  if (!el || !d) return;
+  const free = `${mb(d.free / 1024)} free of ${mb(d.total / 1024)}`;
+  el.innerHTML = `<section class="card mt audit-box"><div class="card-b">${icon("box")}<div><b>Server disk</b><div class="k"><span class="pill ${["good", "warn", "bad"][d.stage]}">${["enough space", "low", "nearly full"][d.stage]}</span> ${free}</div>
+    ${d.unwritten ? `<div class="bad-ink">${d.unwritten} event${d.unwritten === 1 ? "" : "s"} or records wait in memory: the disk is full</div>` : ""}</div></div></section>`;
+}
+
 function alertsView() {
   return {
     mount(el) {
@@ -3106,6 +3117,7 @@ function alertsView() {
         <div class="hero"><div><h1>Alerts</h1><p>Rules watch the fleet and post to a webhook (Slack, Teams or your own) when something goes wrong and again when it is fixed. An alert resolves after its condition has been gone for 2 minutes, so a flapping device pages once.</p></div></div>
         <div class="grid g-4" id="al-tiles"></div>
         <div id="al-tls"></div>
+        <div id="al-disk"></div>
         <section class="card mt"><div class="card-h"><h2>Open</h2><span class="right muted" id="al-n"></span></div><div class="card-b" id="al-open"></div></section>
         <section class="card mt table-wrap"><div class="card-h"><h2>Rules</h2></div>
           <table><thead><tr><th>Rule</th><th>Alerts when</th><th>Devices</th><th>Notifies</th><th class="right">Open</th><th></th></tr></thead><tbody id="al-rules"></tbody></table></section>
@@ -3150,6 +3162,7 @@ function alertsView() {
     async update() {
       const [a, info] = await Promise.all([api("GET", "/alerts"), api("GET", "/info")]);
       tlsBox(info);
+      diskBox(info);
       const rules = Object.fromEntries(a.rules.map((r) => [r.id, r]));
       const day = nowS() - 86400;
       const tiles = [

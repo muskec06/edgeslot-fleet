@@ -317,6 +317,7 @@ fn resolved_message(a: &Alert, now: u64) -> String {
             "{}: the staged rollout runs again or was replaced (alert open {open})",
             a.subject
         ),
+        "disk.low" => format!("{}: there is space again (alert open {open})", a.subject),
         "tls.expiring" => format!(
             "{}: a renewed certificate is served (alert open {open})",
             a.subject
@@ -536,7 +537,7 @@ impl App {
                             if a.clear_since != 0 || a.message != h.message {
                                 a.clear_since = 0;
                                 a.message = h.message;
-                                let _ = tx.put(a);
+                                tx.keep(a);
                             }
                         }
                         None if now.saturating_sub(since) >= rule.minutes * 60 => {
@@ -576,7 +577,7 @@ impl App {
                 for mut a in open {
                     if a.clear_since == 0 {
                         a.clear_since = now;
-                        let _ = tx.put(a);
+                        tx.keep(a);
                     } else if now.saturating_sub(a.clear_since) >= resolve_after(&rule.kind) {
                         a.closed = now;
                         tx.event(
@@ -602,6 +603,7 @@ impl App {
                     a.closed == 0
                         && a.rule != crate::anchor::BUILTIN_RULE
                         && a.rule != crate::tokens::EXPIRY_RULE
+                        && a.rule != crate::disk::BUILTIN_RULE
                         && !(a.rule == crate::tls::BUILTIN_RULE && self.tls_url().is_some())
                         && !rules.iter().any(|r| r.id == a.rule)
                 })
@@ -609,7 +611,7 @@ impl App {
                 .collect();
             for mut a in orphans {
                 a.closed = now;
-                let _ = tx.put(a);
+                tx.keep(a);
             }
             prune(tx);
         });
@@ -754,17 +756,20 @@ impl App {
                 let r = self.store.update(|tx| {
                     let mut a = tx.data.alerts.get(*id).cloned().filter(|a| a.closed == 0)?;
                     a.acked_by = caller.name().to_string();
+                    if let Err(e) = tx.put(a.clone()) {
+                        return Some(Err(e));
+                    }
                     tx.event(
                         "alert.ack",
                         &a.device,
                         caller.name(),
                         format!("silenced: {}", a.message),
                     );
-                    tx.put(a.clone()).ok()?;
-                    Some(a)
+                    Some(Ok(a))
                 });
                 match r {
-                    Some(a) => Response::json(200, &json!(a)),
+                    Some(Err(e)) => Response::error(500, "store", &e),
+                    Some(Ok(a)) => Response::json(200, &json!(a)),
                     None => Response::error(404, "not_found", "no such open alert"),
                 }
             }
@@ -795,6 +800,9 @@ impl App {
                     if let Some(e) = b["enabled"].as_bool() {
                         r.enabled = e;
                     }
+                    if let Err(e) = tx.put(r.clone()) {
+                        return Some(Err(e));
+                    }
                     tx.event(
                         "alert.rule",
                         "",
@@ -805,11 +813,11 @@ impl App {
                             if r.enabled { "enabled" } else { "disabled" }
                         ),
                     );
-                    tx.put(r.clone()).ok()?;
-                    Some(r)
+                    Some(Ok(r))
                 });
                 match r {
-                    Some(r) => Response::json(200, &json!(r)),
+                    Some(Err(e)) => Response::error(500, "store", &e),
+                    Some(Ok(r)) => Response::json(200, &json!(r)),
                     None => Response::error(404, "not_found", "no such rule"),
                 }
             }

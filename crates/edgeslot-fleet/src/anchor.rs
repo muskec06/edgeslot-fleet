@@ -150,11 +150,11 @@ impl App {
                         "",
                         format!("audit anchors reach {host} again"),
                     );
-                    let _ = tx.put(a);
+                    tx.keep(a);
                 }
                 (Some(mut a), false) => {
                     a.message = format!("an audit anchor could not be sent to {host}: {err}");
-                    let _ = tx.put(a);
+                    tx.keep(a);
                 }
                 (None, false) => {
                     let a = Alert {
@@ -176,7 +176,7 @@ impl App {
                         "",
                         format!("Audit anchors: {}", a.message),
                     );
-                    let _ = tx.put(a);
+                    tx.keep(a);
                 }
                 (None, true) => {}
             }

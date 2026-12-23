@@ -439,6 +439,24 @@ end to `events.cut-<time>.jsonl`, notes it as `log.repaired` and goes on
 with a chain that verifies. `serve` holds a lock on
 `DIR/serve.lock`: one server a folder.
 
+**A full disk** (faz-39/01). The server keeps running, starts, answers
+heartbeats and shows everything. A change it cannot write is refused with
+500 `store` and is not made; 500 `not_durable` means it is made but not
+safely on disk (a removal whose event has no room). Operators can still
+sign in. Events that do not fit wait in memory in their order (10 000;
+beyond that they are counted in a `log.missed` event), so the chain has
+no gap, and what the server notices by itself (an alert, a rollout's next
+step) waits there too; both are written within a second or so of there
+being space. A server stopped before that loses them, never what it
+confirmed. While events wait, the log is not exported or anchored.
+`/readyz` answers 503. A built-in alert (`disk.low`, no rule needed)
+opens when less than a tenth of the disk (at most 1 GB) is free, is
+raised when less than a thirtieth (at most 200 MB) is, and goes where the
+certificate's does; the Alerts page, `/api/v1/info` (`disk`) and
+`/metrics` show the free space. A device sends its own free space with
+the heartbeat; its page shows it, no alert watches it.
+`scripts/disk_full.py` tests both sides on small real disks.
+
 Every event line carries `prev`, the SHA-256 of the line before it
 (faz-26/04). `GET /api/v1/events/export` (admin; the Activity page's
 "Signed log") gives the whole log as written and a last line
@@ -682,6 +700,8 @@ Metrics, all prefixed `edgeslot_fleet_`:
 | `audit_anchor_last_time_seconds`, `audit_anchor_failed` | the last signed head taken (0: none since the start); deliveries given up (faz-28/04) |
 | `tls_certificate_expiry_seconds` | when the certificate at an https `--public-url` ends (Unix time, 0: not read yet; absent without one; faz-38/01) |
 | `resident_memory_bytes` | the server's RSS |
+| `disk_free_bytes`, `disk_total_bytes` | the disk the data folder is on (faz-39/01) |
+| `unwritten` | events and records only memory has because the disk is full |
 | `last_backup_time_seconds` | the last `admin backup --url` (Unix time, 0: none on record) |
 | `start_time_seconds`, `info{version}` | when it started; its version |
 
@@ -1147,6 +1167,8 @@ edgeslot agent --repo https://repo.example/edgeslot --fleet https://fleet.exampl
 - When the server cannot be reached the agent keeps the last desired
   state (`fleet-desired.json` in the cache) and goes on updating from the
   repository; a revoked device gets 403 and changes nothing.
+- The heartbeat body adds `disk_free_kb` and `disk_total_kb`: the disk
+  the slots are on, or null.
 - The heartbeat body adds `mem_total_kb`, `channel`, `failed` (versions
   rolled back here) and per plugin `rss_kb` and `update` (the slot's last
   update event) to the fields above. The runtime version is the
