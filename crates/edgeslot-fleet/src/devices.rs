@@ -173,6 +173,9 @@ pub fn span(s: u64) -> String {
     }
 }
 
+/// Devices marked offline under one hold of the store's lock.
+const OFFLINE_CHUNK: usize = 256;
+
 fn offline_after(every: u64) -> u64 {
     MISSED_BEATS * every.max(MIN_EVERY)
 }
@@ -477,6 +480,7 @@ impl App {
                 pins: BTreeMap::new(),
                 status: Value::Null,
                 fills: BTreeMap::new(),
+                batch: tx.data.batch,
             };
             let tid = t.id.clone();
             tx.put(t).map_err(|e| Response::error(500, "store", &e))?;
@@ -746,6 +750,20 @@ impl App {
     /// every second or two.
     pub fn tick(&self) {
         let now = self.now();
+        // A site's outage takes many at once: a part a hold.
+        while self.offline_tick(now) == OFFLINE_CHUNK {
+            store::let_others_in();
+        }
+        self.store.update(|tx| crate::actions::prune(tx, now));
+        self.sample(now);
+        self.reports_tick();
+        self.rollouts_tick();
+        self.configs_tick();
+        self.alerts_tick();
+    }
+
+    /// Marks at most [`OFFLINE_CHUNK`] devices offline; answers how many.
+    fn offline_tick(&self, now: u64) -> usize {
         self.store.update(|tx| {
             let gone: Vec<(String, u64)> = tx
                 .data
@@ -757,7 +775,9 @@ impl App {
                     (now.saturating_sub(l.last_seen) > offline_after(d.every))
                         .then(|| (id.clone(), l.last_seen))
                 })
+                .take(OFFLINE_CHUNK)
                 .collect();
+            let n = gone.len();
             let by = self.history_by.get();
             for (id, seen) in gone {
                 if let Some(l) = tx.data.live.get_mut(&id) {
@@ -773,7 +793,10 @@ impl App {
                 if let Some(mut d) = tx.data.devices.get(&id).cloned() {
                     let name = d.name.clone();
                     d.last_seen = d.last_seen.max(seen);
-                    tx.keep(d);
+                    // Only what the device told: written after the lock.
+                    if let Err(e) = tx.put_later(d) {
+                        eprintln!("edgeslot-fleet: {e}");
+                    }
                     tx.event(
                         "device.offline",
                         &id,
@@ -785,12 +808,8 @@ impl App {
                     );
                 }
             }
-        });
-        self.sample(now);
-        self.reports_tick();
-        self.rollouts_tick();
-        self.configs_tick();
-        self.alerts_tick();
+            n
+        })
     }
 
     /// Calls `f` for every device, letting go of the store's lock after

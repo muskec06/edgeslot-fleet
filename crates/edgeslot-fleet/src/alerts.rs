@@ -3,7 +3,7 @@
 //! webhooks when an alert opens and when it resolves (docs/FLEET.md,
 //! "Alerts").
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,8 @@ fn resolve_after(kind: &str) -> u64 {
 pub const ROLLOUT_WINDOW: u64 = 24 * 3600;
 /// Closed alerts kept on disk.
 pub const KEEP_CLOSED: usize = 500;
+/// Closed alerts removed under one hold of the store's lock.
+const PRUNE: usize = 256;
 pub const MAX_TARGETS: usize = 8;
 /// Delivery attempts per webhook and message; waits 5, 10, 20 s between.
 pub const ATTEMPTS: u32 = 4;
@@ -515,89 +517,119 @@ impl App {
                 .cloned()
                 .collect()
         });
-        let mut seen_keys: Vec<(String, String)> = vec![];
+        let mut seen_keys: BTreeSet<(String, String)> = BTreeSet::new();
         for rule in &rules {
-            let hits = self.store.read(|d| self.hits(d, rule, now));
+            // What changes, found under one hold; the changes themselves, a
+            // file each, in parts: an outage opens an alert for every device.
             let mut first = lock(&self.alerts.first_seen);
-            self.store.update(|tx| {
-                let mut active = std::collections::BTreeSet::new();
-                for h in hits {
-                    active.insert(h.key.clone());
+            let mut open_ones: Vec<Hit> = vec![];
+            let mut changed: Vec<(String, String)> = vec![];
+            let mut over: Vec<String> = vec![];
+            self.store.read(|d| {
+                let mut open: HashMap<&str, &Alert> = d
+                    .alerts
+                    .values()
+                    .filter(|a| a.rule == rule.id && a.closed == 0)
+                    .map(|a| (a.key.as_str(), a))
+                    .collect();
+                for h in self.hits(d, rule, now) {
                     let k = (rule.id.clone(), h.key.clone());
-                    seen_keys.push(k.clone());
+                    seen_keys.insert(k.clone());
                     let since = h.since.unwrap_or_else(|| *first.entry(k).or_insert(now));
-                    let open = tx
-                        .data
-                        .alerts
-                        .values()
-                        .find(|a| a.rule == rule.id && a.key == h.key && a.closed == 0)
-                        .cloned();
-                    match open {
-                        Some(mut a) => {
-                            if a.clear_since != 0 || a.message != h.message {
-                                a.clear_since = 0;
-                                a.message = h.message;
-                                tx.keep(a);
-                            }
+                    match open.remove(h.key.as_str()) {
+                        Some(a) if a.clear_since != 0 || a.message != h.message => {
+                            changed.push((a.id.clone(), h.message));
                         }
+                        Some(_) => {}
                         None if now.saturating_sub(since) >= rule.minutes * 60 => {
-                            let a = Alert {
-                                id: format!("a{}", store::hex(&store::random(5))),
-                                rule: rule.id.clone(),
-                                kind: rule.kind.clone(),
-                                key: h.key,
-                                device: h.device,
-                                subject: h.subject,
-                                message: h.message,
-                                opened: now,
-                                closed: 0,
-                                clear_since: 0,
-                                acked_by: String::new(),
-                            };
-                            tx.event(
-                                "alert.open",
-                                &a.device,
-                                "",
-                                format!("{}: {}", rule.name, a.message),
-                            );
-                            if tx.put(a.clone()).is_ok() {
-                                notify.push((rule.clone(), a, "open"));
-                            }
+                            open_ones.push(h);
                         }
                         None => {}
                     }
                 }
-                let open: Vec<Alert> = tx
-                    .data
-                    .alerts
-                    .values()
-                    .filter(|a| a.rule == rule.id && a.closed == 0 && !active.contains(&a.key))
-                    .cloned()
-                    .collect();
-                for mut a in open {
-                    if a.clear_since == 0 {
-                        a.clear_since = now;
-                        tx.keep(a);
-                    } else if now.saturating_sub(a.clear_since) >= resolve_after(&rule.kind) {
-                        a.closed = now;
-                        tx.event(
-                            "alert.resolved",
-                            &a.device,
-                            "",
-                            format!("{}: {} resolved", rule.name, a.subject),
-                        );
-                        if tx.put(a.clone()).is_ok() {
-                            notify.push((rule.clone(), a, "resolved"));
+                over.extend(
+                    open.values()
+                        .filter(|a| {
+                            a.clear_since == 0
+                                || now.saturating_sub(a.clear_since) >= resolve_after(&rule.kind)
+                        })
+                        .map(|a| a.id.clone()),
+                );
+            });
+            drop(first);
+            // None: closed or gone meanwhile.
+            let get = |tx: &store::Tx, id: &str| {
+                let a = tx.data.alerts.get(id)?;
+                (a.closed == 0).then(|| a.clone())
+            };
+            // The words alone ("3 min ago") are not worth a write: the next
+            // tick after a restart finds them again.
+            let mut back: Vec<(String, String)> = vec![];
+            if !changed.is_empty() {
+                self.store.update(|tx| {
+                    for (id, message) in changed {
+                        match tx.data.alerts.get_mut(&id) {
+                            Some(a) if a.closed == 0 && a.clear_since == 0 => a.message = message,
+                            _ => back.push((id, message)),
                         }
                     }
+                });
+            }
+            self.in_parts(&back, |tx, (id, message)| {
+                if let Some(mut a) = get(tx, id) {
+                    a.clear_since = 0;
+                    a.message = message.clone();
+                    tx.keep(a);
+                }
+            });
+            self.in_parts(&open_ones, |tx, h| {
+                let a = Alert {
+                    id: format!("a{}", store::hex(&store::random(5))),
+                    rule: rule.id.clone(),
+                    kind: rule.kind.clone(),
+                    key: h.key.clone(),
+                    device: h.device.clone(),
+                    subject: h.subject.clone(),
+                    message: h.message.clone(),
+                    opened: now,
+                    closed: 0,
+                    clear_since: 0,
+                    acked_by: String::new(),
+                };
+                if tx.put(a.clone()).is_ok() {
+                    tx.event(
+                        "alert.open",
+                        &a.device,
+                        "",
+                        format!("{}: {}", rule.name, a.message),
+                    );
+                    notify.push((rule.clone(), a, "open"));
+                }
+            });
+            self.in_parts(&over, |tx, id| {
+                let Some(mut a) = get(tx, id) else {
+                    return;
+                };
+                if a.clear_since == 0 {
+                    a.clear_since = now;
+                    tx.keep(a);
+                    return;
+                }
+                a.closed = now;
+                if tx.put(a.clone()).is_ok() {
+                    tx.event(
+                        "alert.resolved",
+                        &a.device,
+                        "",
+                        format!("{}: {} resolved", rule.name, a.subject),
+                    );
+                    notify.push((rule.clone(), a, "resolved"));
                 }
             });
         }
         // Alerts of deleted or disabled rules close quietly.
-        self.store.update(|tx| {
-            let orphans: Vec<Alert> = tx
-                .data
-                .alerts
+        let orphans: Vec<String> = self.store.read(|d| {
+            d.alerts
                 .values()
                 .filter(|a| {
                     a.closed == 0
@@ -607,17 +639,30 @@ impl App {
                         && !(a.rule == crate::tls::BUILTIN_RULE && self.tls_url().is_some())
                         && !rules.iter().any(|r| r.id == a.rule)
                 })
-                .cloned()
-                .collect();
-            for mut a in orphans {
+                .map(|a| a.id.clone())
+                .collect()
+        });
+        self.in_parts(&orphans, |tx, id| {
+            if let Some(mut a) = tx.data.alerts.get(id).cloned() {
                 a.closed = now;
                 tx.keep(a);
             }
-            prune(tx);
         });
+        self.store.update(prune);
         lock(&self.alerts.first_seen).retain(|k, _| seen_keys.contains(k));
         for (rule, a, state) in notify {
             self.enqueue(&rule, &a, state, now);
+        }
+    }
+
+    /// Calls `f` for every item, [`PART`] under one hold of the store's
+    /// lock.
+    fn in_parts<T>(&self, items: &[T], mut f: impl FnMut(&mut store::Tx, &T)) {
+        for (i, part) in items.chunks(PART).enumerate() {
+            if i > 0 {
+                store::let_others_in();
+            }
+            self.store.update(|tx| part.iter().for_each(|x| f(tx, x)));
         }
     }
 
@@ -954,7 +999,10 @@ impl App {
     }
 }
 
-/// Drops the oldest closed alerts beyond [`KEEP_CLOSED`].
+/// Alerts written under one hold of the store's lock, each with its fsync.
+const PART: usize = 8;
+
+/// Drops the oldest closed alerts beyond [`KEEP_CLOSED`], a part a second.
 fn prune(tx: &mut store::Tx) {
     let mut closed: Vec<(u64, String)> = tx
         .data
@@ -967,7 +1015,7 @@ fn prune(tx: &mut store::Tx) {
         return;
     }
     closed.sort();
-    for (_, id) in &closed[..closed.len() - KEEP_CLOSED] {
+    for (_, id) in &closed[..(closed.len() - KEEP_CLOSED).min(PRUNE)] {
         let _ = tx.remove::<Alert>(id);
     }
 }

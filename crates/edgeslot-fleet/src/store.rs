@@ -12,6 +12,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use crate::actions::Action;
+use crate::journal::{Batch, Group, Key, Owed};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -180,6 +182,9 @@ pub struct Device {
     /// (faz-31/02).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fills: BTreeMap<String, crate::fill::Fill>,
+    /// The last change to many devices this record has (faz-39/02).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub batch: u64,
 }
 
 fn stable() -> String {
@@ -201,6 +206,8 @@ pub struct Data {
     /// Devices pinned by a rollout whose next heartbeat has not come yet:
     /// they do not know the pin (memory only).
     pub pin_unsent: std::collections::BTreeSet<String>,
+    /// The number of the last [`crate::journal::Batch`].
+    pub batch: u64,
     /// Lines in the kept event files (faz-27/04: the count an anchor signs).
     pub event_lines: u64,
     pub tokens: BTreeMap<String, Token>,
@@ -277,6 +284,10 @@ pub trait Record: Serialize + DeserializeOwned {
     const KIND: &'static str;
     fn id(&self) -> &str;
     fn table(d: &mut Data) -> &mut BTreeMap<String, Self>;
+    /// Up to which batch the record is current.
+    fn batch(&self) -> u64 {
+        u64::MAX
+    }
 }
 
 impl Record for Token {
@@ -306,6 +317,9 @@ impl Record for Device {
     }
     fn table(d: &mut Data) -> &mut BTreeMap<String, Self> {
         &mut d.devices
+    }
+    fn batch(&self) -> u64 {
+        self.batch
     }
 }
 
@@ -407,6 +421,9 @@ pub struct Tx<'a> {
     /// before the answer, others (a device went offline) soon enough.
     events: bool,
     durable_event: bool,
+    /// Batches still to be fsynced, and their records.
+    batches: Vec<u64>,
+    queue: Vec<Key>,
 }
 
 fn record_bytes<T: Record>(r: &T) -> Result<Vec<u8>, String> {
@@ -450,6 +467,8 @@ struct Unsettled {
     /// Folders below the data folder; "" is that folder itself.
     dirs: std::collections::BTreeSet<&'static str>,
     events: bool,
+    /// Batches whose file is written but not fsynced.
+    batches: Vec<u64>,
 }
 
 impl Settle {
@@ -479,9 +498,13 @@ impl Settle {
                 ticket: w.ticket,
                 dirs: std::mem::take(&mut w.dirs),
                 events: std::mem::take(&mut w.events),
+                batches: std::mem::take(&mut w.batches),
             }
         };
         let r = (|| {
+            for s in &now.batches {
+                crate::journal::sync(dir, *s)?;
+            }
             if now.events {
                 sync_events(dir)?;
             }
@@ -496,6 +519,7 @@ impl Settle {
                 let mut w = self.want();
                 w.dirs.extend(now.dirs);
                 w.events |= now.events;
+                w.batches.extend(now.batches);
             }
         }
         r
@@ -611,18 +635,32 @@ fn load<T: Record>(dir: &Path, d: &mut Data) -> Result<(), String> {
     Ok(())
 }
 
-/// Device records to write after the lock is let go (faz-38/03).
+/// Records to write after the lock is let go (faz-38/03): devices, and new
+/// ones of a batch (faz-39/02).
 #[derive(Default)]
 struct Later {
     /// A thread writes them ([`Store::write_later`]); without one they are
     /// written at once, under the lock.
     on: bool,
-    queue: VecDeque<String>,
-    /// The ids in `queue` still to be written: a record written meanwhile
+    queue: VecDeque<Key>,
+    /// The ones in `queue` still to be written: a record written meanwhile
     /// for another reason, or removed, leaves it.
-    waiting: std::collections::HashSet<String>,
+    waiting: std::collections::HashSet<Key>,
     /// The one being written now.
-    busy: Option<String>,
+    busy: Option<Key>,
+    /// The last write failed; said once.
+    failing: bool,
+    owed: Owed,
+}
+
+impl Later {
+    fn wait_for(&mut self, keys: Vec<Key>) {
+        for k in keys {
+            if self.waiting.insert(k.clone()) {
+                self.queue.push_back(k);
+            }
+        }
+    }
 }
 
 /// The queue of [`Tx::put_later`]. Its lock is taken after the store's,
@@ -644,27 +682,28 @@ impl Backlog {
         self.news.wait(g).unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Before device `id`'s file is written or removed under the store's
+    /// Before a record's file is written or removed under the store's
     /// lock: its queued write is dropped (this one is newer) and one under
     /// way is waited for, so an older record never lands on a newer one.
     /// The writer needs no store lock to finish.
-    fn claim(&self, id: &str) {
+    fn claim(&self, key: &Key) {
         let mut g = self.lock();
-        g.waiting.remove(id);
-        while g.busy.as_deref() == Some(id) {
+        g.waiting.remove(key);
+        while g.busy.as_ref() == Some(key) {
             g = self.wait(g);
         }
     }
 }
 
 impl Store {
-    /// Writes the queued device records ([`Tx::put_later`]), one after
+    /// Writes the queued records ([`Tx::put_later`], [`Tx::batch`]), one after
     /// another and without the store's lock; never returns. The server runs
     /// it on a thread of its own.
     pub fn write_later(&self) {
         self.backlog.lock().on = true;
         loop {
             if !self.write_next() {
+                self.drop_batches();
                 let g = self.backlog.lock();
                 if g.waiting.is_empty() {
                     drop(self.backlog.wait(g));
@@ -673,28 +712,82 @@ impl Store {
         }
     }
 
+    /// Tests: records go to the queue, and `flush` is the thread.
+    #[cfg(test)]
+    pub fn writes_later(&self) {
+        self.backlog.lock().on = true;
+    }
+
     /// Writes one queued record; false: none is queued.
     fn write_next(&self) -> bool {
-        let Some((id, bytes)) = self.take_next() else {
+        let Some((key, batch, bytes)) = self.take_next() else {
             return false;
         };
-        let path = self.dir.join(Device::KIND).join(format!("{id}.json"));
+        let path = self.dir.join(key.0).join(format!("{}.json", key.1));
         let r = bytes.and_then(|b| write_whole(&path, &b));
-        self.backlog.lock().busy = None;
+        let mut g = self.backlog.lock();
+        g.busy = None;
+        match &r {
+            Ok(()) => {
+                g.owed.written(&key, batch);
+                g.failing = false;
+            }
+            // Memory has it; the device's next write tries again. What a
+            // batch owes, retry_writes() does: not one after another now.
+            Err(e) => {
+                let Later {
+                    waiting,
+                    owed,
+                    failing,
+                    ..
+                } = &mut *g;
+                waiting.retain(|k| !owed.has(k));
+                if !std::mem::replace(failing, true) {
+                    eprintln!("edgeslot-fleet: {e}");
+                }
+            }
+        }
+        drop(g);
         self.backlog.news.notify_all();
-        if let Err(e) = r {
-            // Memory has it; the device's next write tries again.
+        if r.is_err() {
             self.backlog
                 .errors
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            eprintln!("edgeslot-fleet: {e}");
         }
         true
     }
 
-    /// The next queued device as it is now, marked as being written while
-    /// the store's lock is held: a change made after this waits for it.
-    fn take_next(&self) -> Option<(String, Result<Vec<u8>, String>)> {
+    /// Removes the files of the batches whose records are all on disk.
+    fn drop_batches(&self) {
+        let done = self.backlog.lock().owed.done();
+        if done.is_empty() {
+            return;
+        }
+        let r = [Device::KIND, Action::KIND]
+            .iter()
+            .try_for_each(|k| sync_dir(&self.dir.join(k)))
+            .and_then(|()| {
+                for s in &done {
+                    let p = crate::journal::path(&self.dir, *s);
+                    match fs::remove_file(&p) {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                            return Err(format!("{}: {e}", p.display()))
+                        }
+                        _ => {}
+                    }
+                }
+                sync_dir(&self.dir.join(crate::journal::DIR))
+            });
+        match r {
+            Ok(()) => self.backlog.lock().owed.forget(&done),
+            Err(e) => eprintln!("edgeslot-fleet: {e}"),
+        }
+    }
+
+    /// The next queued record as it is now and up to which batch, marked as
+    /// being written while the store's lock is held: a change made after
+    /// this waits for it.
+    fn take_next(&self) -> Option<(Key, u64, Result<Vec<u8>, String>)> {
         let data = self.data.lock().unwrap_or_else(|p| p.into_inner());
         let mut g = self.backlog.lock();
         while g.busy.is_some() {
@@ -702,16 +795,23 @@ impl Store {
             g = self.backlog.wait(g);
         }
         loop {
-            let id = g.queue.pop_front()?;
-            if !g.waiting.remove(&id) {
+            let key = g.queue.pop_front()?;
+            if !g.waiting.remove(&key) {
                 continue;
             }
-            let Some(dev) = data.devices.get(&id) else {
-                continue;
+            let (batch, bytes) = if key.0 == Action::KIND {
+                match data.actions.get(&key.1) {
+                    Some(a) => (a.batch(), record_bytes(a)),
+                    None => continue,
+                }
+            } else {
+                match data.devices.get(&key.1) {
+                    Some(d) => (d.batch(), record_bytes(d)),
+                    None => continue,
+                }
             };
-            let bytes = record_bytes(dev);
-            g.busy = Some(id.clone());
-            return Some((id, bytes));
+            g.busy = Some(key.clone());
+            return Some((key, batch, bytes));
         }
     }
 
@@ -722,9 +822,11 @@ impl Store {
         while g.busy.is_some() {
             g = self.backlog.wait(g);
         }
+        drop(g);
+        self.drop_batches();
     }
 
-    /// Device records waiting to be written, and writes that failed since
+    /// Records waiting to be written, and writes that failed since
     /// the start.
     pub fn backlog(&self) -> (usize, u64) {
         let failed = &self.backlog.errors;
@@ -750,11 +852,21 @@ impl Store {
         load::<crate::actions::Bulk>(dir, &mut d)?;
         load::<crate::monthly::Frozen>(dir, &mut d)?;
         load_events(dir, &mut d);
+        let backlog = Backlog::default();
+        d.batch = d.devices.values().map(|x| x.batch).max().unwrap_or(0);
+        for b in crate::journal::left(dir)? {
+            let seq = b.seq;
+            d.batch = d.batch.max(seq);
+            let keys = b.apply(&mut d, true);
+            let mut g = backlog.lock();
+            g.owed.add(seq, &keys);
+            g.wait_for(keys);
+        }
         Ok(Store {
             dir: dir.to_path_buf(),
             data: Mutex::new(d),
             on_put: Default::default(),
-            backlog: Default::default(),
+            backlog,
             settle: Default::default(),
             reloaded: Default::default(),
         })
@@ -967,6 +1079,8 @@ impl Store {
             dirs: Default::default(),
             events: false,
             durable_event: false,
+            batches: Vec::new(),
+            queue: Vec::new(),
         };
         let r = f(&mut tx);
         let touched = std::mem::take(&mut tx.touched);
@@ -974,6 +1088,10 @@ impl Store {
         // Someone's own event that is still in memory only.
         let waits = tx.durable_event
             && !(tx.data.unwritten.is_empty() && tx.data.missed == 0 && tx.data.unsaved.is_empty());
+        let queue = std::mem::take(&mut tx.queue);
+        if !tx.batches.is_empty() {
+            self.settle.want().batches.append(&mut tx.batches);
+        }
         let ticket = durable.then(|| self.settle.note(&tx.dirs, tx.events));
         drop(tx);
         let failed = match ticket.map(|t| self.settle.settle(&self.dir, t)) {
@@ -986,6 +1104,12 @@ impl Store {
             }
             _ => waits.then(|| "part of it waits for disk space".to_string()),
         };
+        if !queue.is_empty() {
+            // Only now, or a power cut could leave a batch on some of its
+            // devices. When the file could not be made durable, the more so.
+            self.backlog.lock().wait_for(queue);
+            self.backlog.news.notify_all();
+        }
         if failed.is_some() {
             UNSETTLED.with(|u| *u.borrow_mut() = failed);
         }
@@ -1000,6 +1124,15 @@ impl Store {
     /// Writes what a full disk kept in memory; the server calls it every
     /// second.
     pub fn retry_writes(&self) {
+        {
+            let mut g = self.backlog.lock();
+            if g.on && g.waiting.is_empty() && g.busy.is_none() && !g.owed.none() {
+                let keys: Vec<Key> = g.owed.records().cloned().collect();
+                g.wait_for(keys);
+                drop(g);
+                self.backlog.news.notify_all();
+            }
+        }
         {
             let d = self.data.lock().unwrap_or_else(|p| p.into_inner());
             if d.unwritten.is_empty() && d.missed == 0 && d.unsaved.is_empty() {
@@ -1023,7 +1156,7 @@ impl Store {
                 // A device's record may have changed since (its heartbeats).
                 let bytes = match tx.data.devices.get(&id).filter(|_| kind == Device::KIND) {
                     Some(d) => {
-                        tx.backlog.claim(&id);
+                        tx.backlog.claim(&(kind, id.clone()));
                         record_bytes(d).unwrap_or(bytes)
                     }
                     None => bytes,
@@ -1259,10 +1392,10 @@ impl Tx<'_> {
             return Err(format!("bad id {id:?}"));
         }
         let bytes = record_bytes(&r)?;
-        if T::KIND == Device::KIND {
-            self.backlog.claim(&id);
-        }
+        let key = (T::KIND, id.clone());
+        self.backlog.claim(&key);
         write_whole(&self.dir.join(T::KIND).join(format!("{id}.json")), &bytes)?;
+        self.backlog.lock().owed.written(&key, r.batch());
         self.dirs.insert(T::KIND);
         self.data.unsaved.remove(&(T::KIND, id.clone()));
         self.touched.push((T::KIND, id.clone()));
@@ -1293,30 +1426,106 @@ impl Tx<'_> {
     /// revocation, configuration) goes through [`Tx::put`]. Nobody is told
     /// through the hook: the device itself brought the news.
     pub fn put_later(&mut self, d: Device) -> Result<(), String> {
-        if !valid_id(&d.id) {
-            return Err(format!("bad id {:?}", d.id));
+        self.later(d)
+    }
+
+    /// The same for an action that was sent. Lost in a crash, it is sent
+    /// again, and the agent carries out each one once.
+    pub fn sent_later(&mut self, a: Action) -> Result<(), String> {
+        self.later(a)
+    }
+
+    /// Only the kinds [`Store::write_later`] knows.
+    fn later<T: Record>(&mut self, r: T) -> Result<(), String> {
+        let id = r.id().to_string();
+        if !valid_id(&id) {
+            return Err(format!("bad id {id:?}"));
         }
         let mut g = self.backlog.lock();
         if !g.on {
             drop(g);
-            return self.put(d);
+            return self.put(r);
         }
-        if g.waiting.insert(d.id.clone()) {
-            g.queue.push_back(d.id.clone());
-        }
+        g.wait_for(vec![(T::KIND, id.clone())]);
         drop(g);
         self.backlog.news.notify_all();
-        self.data.devices.insert(d.id.clone(), d);
+        T::table(&mut self.data).insert(id, r);
         Ok(())
+    }
+
+    /// Changes many devices as one: in memory at once, durable as a whole
+    /// when [`Store::update`] returns (its fsync is after the lock, see
+    /// [`Settle`]), the records written after that. On an error nothing is
+    /// changed.
+    pub fn patch(&mut self, groups: Vec<Group>) -> Result<(), String> {
+        let b = Batch {
+            groups,
+            ..Batch::default()
+        };
+        self.batch(b, false)
+    }
+
+    /// [`Tx::patch`], durable before this returns: for a record written
+    /// after it that relies on it.
+    pub fn patch_first(&mut self, groups: Vec<Group>) -> Result<(), String> {
+        let b = Batch {
+            groups,
+            ..Batch::default()
+        };
+        self.batch(b, true)
+    }
+
+    /// The same for many new actions.
+    pub fn add_actions(&mut self, actions: Vec<Action>) -> Result<(), String> {
+        let b = Batch {
+            actions,
+            ..Batch::default()
+        };
+        self.batch(b, false)
+    }
+
+    fn batch(&mut self, mut b: Batch, sync: bool) -> Result<(), String> {
+        let n = b.actions.len() + b.groups.iter().map(|g| g.devices.len()).sum::<usize>();
+        // Without the writer's thread (a command, a test), or for one:
+        // a file each.
+        if n < 2 || !self.backlog.lock().on {
+            for g in b.groups {
+                for id in &g.devices {
+                    if let Some(mut d) = self.data.devices.get(id).cloned() {
+                        g.patch.apply(&mut d);
+                        self.put(d)?;
+                    }
+                }
+            }
+            return b.actions.into_iter().try_for_each(|a| self.put(a));
+        }
+        b.seq = self.data.batch + 1;
+        crate::journal::write(self.dir, &b, sync)?;
+        self.data.batch = b.seq;
+        self.dirs.insert(crate::journal::DIR);
+        let seq = b.seq;
+        let keys = b.apply(&mut self.data, false);
+        self.touched.extend(keys.iter().cloned());
+        self.backlog.lock().owed.add(seq, &keys);
+        if !sync {
+            self.batches.push(seq);
+        }
+        self.queue.extend(keys);
+        Ok(())
+    }
+
+    /// Whether a batch's file is left: a new record of it that is removed
+    /// now would come back after a crash.
+    pub fn batch_left(&self) -> bool {
+        !self.backlog.lock().owed.none()
     }
 
     pub fn remove<T: Record>(&mut self, id: &str) -> Result<Option<T>, String> {
         if !valid_id(id) {
             return Ok(None);
         }
-        if T::KIND == Device::KIND {
-            self.backlog.claim(id);
-        }
+        let key = (T::KIND, id.to_string());
+        self.backlog.claim(&key);
         let p = self.dir.join(T::KIND).join(format!("{id}.json"));
         match fs::remove_file(&p) {
             Ok(()) => {
@@ -1325,7 +1534,8 @@ impl Tx<'_> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{}: {e}", p.display())),
         }
-        self.data.unsaved.remove(&(T::KIND, id.to_string()));
+        self.backlog.lock().owed.written(&key, u64::MAX);
+        self.data.unsaved.remove(&key);
         Ok(T::table(&mut self.data).remove(id))
     }
 
@@ -1613,7 +1823,7 @@ mod tests {
         // A write under way holds the change of the same device back, and
         // only that one.
         s.update(|tx| tx.put_later(device("c", "old"))).unwrap();
-        let (id, old) = s.take_next().unwrap();
+        let ((_, id), _, old) = s.take_next().unwrap();
         s.update(|tx| tx.put(device("d", "1"))).unwrap();
         let done = std::sync::atomic::AtomicBool::new(false);
         std::thread::scope(|sc| {

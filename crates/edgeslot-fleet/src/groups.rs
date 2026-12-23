@@ -9,6 +9,8 @@ use serde_json::{json, Value};
 use crate::api::{App, Caller};
 use crate::devices::{labels, problems, valid_label};
 use crate::http::{Request, Response};
+use crate::journal::{Group, Patch};
+use crate::store::Device;
 use crate::store::{self, Event};
 
 /// Most events one export returns.
@@ -366,13 +368,6 @@ impl App {
 /// Most devices or rows one bulk change names (faz-30/02).
 pub const BULK_MAX: usize = 10_000;
 
-/// What a bulk change does to one device.
-struct Change {
-    id: String,
-    set: BTreeMap<String, String>,
-    remove: Vec<String>,
-}
-
 impl App {
     /// `POST /api/v1/devices/bulk`: labels (and the channel) of many devices
     /// at once (faz-21, faz-30/02). The devices: those a `selector` picks,
@@ -478,20 +473,27 @@ impl App {
         } else {
             "labels from an import".to_string()
         };
+        // One patch for all, or a row's.
+        let patch = |labels: &BTreeMap<String, String>| Patch {
+            labels: labels.clone(),
+            unlabel: remove.clone(),
+            channel: channel.clone(),
+            ..Patch::default()
+        };
+        let patches: Vec<Patch> = match rows.is_empty() {
+            true => vec![patch(&set)],
+            false => rows.iter().map(|r| patch(&r.1)).collect(),
+        };
         let r = self.store.update(|tx| {
-            let mine =
-                |d: &crate::store::Device| !d.revoked && crate::scope::covers(scope, &d.labels);
+            let mine = |d: &Device| !d.revoked && crate::scope::covers(scope, &d.labels);
             let mut unknown = Vec::new();
-            let changes: Vec<Change> = if let Some(sel) = &sel {
+            // A device's id and which patch it gets.
+            let changes: Vec<(String, usize)> = if let Some(sel) = &sel {
                 tx.data
                     .devices
                     .values()
                     .filter(|d| mine(d) && sel.iter().all(|(k, v)| d.labels.get(k) == Some(v)))
-                    .map(|d| Change {
-                        id: d.id.clone(),
-                        set: set.clone(),
-                        remove: remove.clone(),
-                    })
+                    .map(|d| (d.id.clone(), 0))
                     .collect()
             } else {
                 // Ids, or names for the rows of an import.
@@ -511,61 +513,65 @@ impl App {
                         _ => names.get(key).map(|s| s.to_string()),
                     }
                 };
-                let wanted: Vec<(String, BTreeMap<String, String>)> = match &list {
-                    Some(l) => l.iter().map(|k| (k.clone(), set.clone())).collect(),
-                    None => rows.clone(),
+                let wanted: Vec<(&String, usize)> = match &list {
+                    Some(l) => l.iter().map(|k| (k, 0)).collect(),
+                    None => rows.iter().enumerate().map(|(i, r)| (&r.0, i)).collect(),
                 };
                 let mut out = Vec::new();
-                for (key, l) in wanted {
+                for (key, p) in wanted {
                     // Another scope's device is as unknown as a missing one.
-                    match pick(&key) {
-                        Some(id) => out.push(Change {
-                            id,
-                            set: l,
-                            remove: remove.clone(),
-                        }),
-                        None => unknown.push(key),
+                    match pick(key) {
+                        Some(id) => out.push((id, p)),
+                        None => unknown.push(key.clone()),
                     }
                 }
                 out
             };
             let mut changed = Vec::new();
             let mut diffs = store::Changes::new();
-            for c in &changes {
-                let mut d = tx.data.devices[&c.id].clone();
-                let before = (d.labels.clone(), d.channel.clone());
-                for k in &c.remove {
-                    d.labels.remove(k);
-                }
-                d.labels.extend(c.set.clone());
-                if let Some(ch) = &channel {
-                    d.channel = ch.clone();
-                }
-                if (d.labels.clone(), d.channel.clone()) == before {
-                    continue;
-                }
-                // An import keeps what changed on each (faz-32/03).
-                if !rows.is_empty() {
-                    let keys: std::collections::BTreeSet<&String> =
-                        before.0.keys().chain(d.labels.keys()).collect();
-                    let diff: BTreeMap<String, [Option<String>; 2]> = keys
-                        .into_iter()
-                        .filter(|k| before.0.get(*k) != d.labels.get(*k))
-                        .map(|k| {
-                            (
-                                (*k).clone(),
-                                [before.0.get(k).cloned(), d.labels.get(k).cloned()],
-                            )
-                        })
-                        .collect();
-                    if !diff.is_empty() {
-                        diffs.insert(c.id.clone(), diff);
+            let mut groups: Vec<Group> = Vec::new();
+            // A list or an import may name a device twice: its labels and
+            // channel after the first change.
+            let mut seen = std::collections::HashSet::new();
+            let twice: std::collections::HashSet<&String> = changes
+                .iter()
+                .map(|c| &c.0)
+                .filter(|id| sel.is_none() && !seen.insert(*id))
+                .collect();
+            let mut after: std::collections::HashMap<&String, Device> = Default::default();
+            for (id, p) in &changes {
+                let patch = &patches[*p];
+                let d = after.get(id).unwrap_or(&tx.data.devices[id]);
+                let mut diff: BTreeMap<String, [Option<String>; 2]> = BTreeMap::new();
+                for k in patch.unlabel.iter().chain(patch.labels.keys()) {
+                    let (old, new) = (d.labels.get(k), patch.labels.get(k));
+                    if old != new {
+                        diff.insert(k.clone(), [old.cloned(), new.cloned()]);
                     }
                 }
+                if diff.is_empty() && channel.as_ref().map_or(true, |c| *c == d.channel) {
+                    continue;
+                }
+                if twice.contains(id) {
+                    let mut d = d.clone();
+                    patch.apply(&mut d);
+                    after.insert(id, d);
+                }
+                // An import keeps what changed on each (faz-32/03).
+                if !rows.is_empty() && !diff.is_empty() {
+                    diffs.insert(id.clone(), diff);
+                }
                 // One `device.bulk` line below names them all (faz-31/04).
-                tx.put(d)?;
-                changed.push(c.id.clone());
+                changed.push(id.clone());
+                match groups.last_mut().filter(|g| g.patch == *patch) {
+                    Some(g) => g.devices.push(id.clone()),
+                    None => groups.push(Group {
+                        patch: patch.clone(),
+                        devices: vec![id.clone()],
+                    }),
+                }
             }
+            tx.patch(groups)?;
             let s = match (&sel, &list) {
                 (Some(sel), _) if sel.is_empty() => "every device".to_string(),
                 (Some(sel), _) => sel
@@ -738,6 +744,25 @@ mod tests {
             ),
             (0, Some(6))
         );
+    }
+
+    #[test]
+    fn an_import_may_name_a_device_twice() {
+        let t = T::new("twice");
+        let row = |d: &str, l: Value| json!({"device": d, "labels": l});
+        let rows = json!([
+            row("d00", json!({"a": "1", "b": "1"})),
+            row("gw-01", json!({"a": "1"})),
+            row("gw-00", json!({"a": "2"})),
+            row("d00", json!({"b": "1"}))
+        ]);
+        // As the server has it: one batch.
+        t.app.store.writes_later();
+        let (_, v) = t.json("POST", "devices/bulk", json!({ "rows": rows }));
+        assert_eq!(v["devices"], json!(["d00", "d01", "d00"]), "{v}");
+        let labels = |id: &str| t.app.store.read(|d| json!(d.devices[id].labels));
+        assert_eq!(labels("d00"), json!({"site": "izmir", "a": "2", "b": "1"}));
+        assert_eq!(labels("d01"), json!({"site": "bursa", "a": "1"}));
     }
 
     #[test]

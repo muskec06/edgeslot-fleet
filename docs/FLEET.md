@@ -439,6 +439,19 @@ end to `events.cut-<time>.jsonl`, notes it as `log.repaired` and goes on
 with a chain that verifies. `serve` holds a lock on
 `DIR/serve.lock`: one server a folder.
 
+**One change to many devices** (faz-39/02): labels of a selection or an
+import, a rollout's wave and its rollback, a bulk action. The change as a
+whole is one file, `batches/<n>.json`, on disk before the answer; the
+devices' own records are written after it, one by one and without holding
+heartbeats back, and the file is removed when the last one is. After a
+crash the server makes the change from the file again, so it is on every
+device or on none, and a newer change to one of them stays. A copy of the
+data folder made by hand needs `batches/` too (backups have the records as
+they are); start an older server only after a clean stop, which leaves
+none. An outage takes devices offline and opens alerts in parts. On x86,
+10 000 devices: the longest heartbeat meanwhile was 4 to 11 s before and
+is under 0.1 s (`scripts/many_records.py`; board: not measured).
+
 **A full disk** (faz-39/01). The server keeps running, starts, answers
 heartbeats and shows everything. A change it cannot write is refused with
 500 `store` and is not made; 500 `not_durable` means it is made but not

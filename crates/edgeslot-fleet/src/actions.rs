@@ -28,6 +28,8 @@ pub const KEEP: usize = 1000;
 pub const KEEP_BULK: usize = 200;
 /// Devices one bulk action may reach.
 pub const MAX_BULK: usize = 20_000;
+/// Old actions removed under one hold of the store's lock.
+const PRUNE: usize = 256;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Action {
@@ -138,14 +140,16 @@ pub fn mark_sent(tx: &mut store::Tx, device: &str, now: u64) {
     for mut a in sent {
         a.state = "sent".into();
         a.sent = now;
-        tx.keep(a);
+        if let Err(e) = tx.sent_later(a) {
+            eprintln!("edgeslot-fleet: {e}");
+        }
     }
 }
 
 /// Keeps the newest [`KEEP`] actions; one still on its way stays (a bulk
 /// action may queue more than that at once).
-fn prune(tx: &mut store::Tx, now: u64) {
-    if tx.data.actions.len() <= KEEP {
+pub(crate) fn prune(tx: &mut store::Tx, now: u64) {
+    if tx.data.actions.len() <= KEEP || tx.batch_left() {
         return;
     }
     let mut old: Vec<(u64, String)> = tx
@@ -156,7 +160,8 @@ fn prune(tx: &mut store::Tx, now: u64) {
         .map(|a| (a.created, a.id.clone()))
         .collect();
     old.sort();
-    let over = (tx.data.actions.len() - KEEP).min(old.len());
+    // Thousands after a large bulk action: a part at a time.
+    let over = (tx.data.actions.len() - KEEP).min(old.len()).min(PRUNE);
     for (_, id) in &old[..over] {
         let _ = tx.remove::<Action>(id);
     }
@@ -183,29 +188,36 @@ fn has_plugin(d: &store::Device, plugin: &str) -> bool {
         .is_some_and(|ps| ps.iter().any(|p| p["name"] == plugin))
 }
 
-/// Whether a restart of `plugin` is on its way to `device`.
-fn pending(d: &Data, device: &str, plugin: &str, now: u64) -> bool {
-    d.actions.values().any(|a| {
-        a.device == device && a.plugin == plugin && a.open() && now.saturating_sub(a.created) <= TTL
-    })
+/// The devices a restart of `plugin` is on its way to.
+fn pending(d: &Data, plugin: &str, now: u64) -> std::collections::HashSet<String> {
+    d.actions
+        .values()
+        .filter(|a| a.plugin == plugin && a.open() && now.saturating_sub(a.created) <= TTL)
+        .map(|a| a.device.clone())
+        .collect()
 }
 
-/// Makes a bulk action's per-device actions; answers the devices to wake.
+/// Saves a bulk action that is sent now and its per-device actions; answers
+/// the devices to wake. On an error neither is there.
 fn dispatch(tx: &mut store::Tx, b: &mut Bulk, now: u64) -> Result<Vec<String>, String> {
     let mut wake = Vec::new();
-    for dev in b.devices.clone() {
+    let mut new = Vec::new();
+    // Read at once: a read an action took half the time.
+    let random = store::random(5 * b.devices.len());
+    let busy = pending(&tx.data, &b.plugin, now);
+    for (dev, id) in b.devices.clone().into_iter().zip(random.chunks(5)) {
         let ok = tx
             .data
             .devices
             .get(&dev)
             .is_some_and(|d| !d.revoked && has_plugin(d, &b.plugin))
-            && !pending(&tx.data, &dev, &b.plugin, now);
+            && !busy.contains(&dev);
         if !ok {
             b.skipped += 1;
             continue;
         }
         let a = Action {
-            id: format!("x{}", store::hex(&store::random(5))),
+            id: format!("x{}", store::hex(id)),
             device: dev.clone(),
             action: b.action.clone(),
             plugin: b.plugin.clone(),
@@ -218,10 +230,21 @@ fn dispatch(tx: &mut store::Tx, b: &mut Bulk, now: u64) -> Result<Vec<String>, S
             bulk: b.id.clone(),
         };
         b.actions.push(a.id.clone());
-        tx.put(a)?;
+        new.push(a);
         wake.push(dev);
     }
     b.state = "sent".into();
+    let was = tx.data.bulks.get(&b.id).cloned();
+    tx.put(b.clone())?;
+    if let Err(e) = tx.add_actions(new) {
+        match was {
+            Some(w) => tx.keep(w),
+            None => {
+                let _ = tx.remove::<Bulk>(&b.id);
+            }
+        }
+        return Err(e);
+    }
     Ok(wake)
 }
 
@@ -269,7 +292,7 @@ impl App {
         }
         let who = caller.name().to_string();
         let r = self.store.update(|tx| {
-            if pending(&tx.data, id, plugin, now) {
+            if pending(&tx.data, plugin, now).contains(id) {
                 return Err(Response::error(
                     409,
                     "pending",
@@ -511,12 +534,12 @@ impl App {
                     };
                     let n = b.devices.len();
                     let wake = if propose {
+                        tx.put(b.clone())
+                            .map_err(|e| Response::error(500, "store", &e))?;
                         Vec::new()
                     } else {
                         dispatch(tx, &mut b, now).map_err(|e| Response::error(500, "store", &e))?
                     };
-                    tx.put(b.clone())
-                        .map_err(|e| Response::error(500, "store", &e))?;
                     tx.event(
                         "bulk.request",
                         "",
@@ -565,6 +588,8 @@ impl App {
                         dispatch(tx, &mut b, now).map_err(|e| Response::error(500, "store", &e))?
                     } else {
                         b.state = "rejected".into();
+                        tx.put(b.clone())
+                            .map_err(|e| Response::error(500, "store", &e))?;
                         Vec::new()
                     };
                     let with = crate::approval::with(&note);
@@ -575,8 +600,6 @@ impl App {
                         (_, true) => format!("{}: withdrawn{with}", b.id),
                         _ => format!("{}: rejected{with}", b.id),
                     };
-                    tx.put(b.clone())
-                        .map_err(|e| Response::error(500, "store", &e))?;
                     tx.event(&format!("bulk.{action}"), "", &who, msg);
                     prune(tx, now);
                     Ok((b, wake))

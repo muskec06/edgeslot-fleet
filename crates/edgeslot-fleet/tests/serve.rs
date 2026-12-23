@@ -373,6 +373,7 @@ fn a_killed_server_keeps_every_confirmed_change() {
     let nonce = AtomicU64::new(1);
     let beats = AtomicU64::new(0);
     let mut confirmed = [0u64; DEVICES];
+    let mut all = 0;
     for round in 0..3u64 {
         if round > 0 {
             let mut child = Command::new(BIN)
@@ -434,20 +435,43 @@ fn a_killed_server_keeps_every_confirmed_change() {
                 }
                 got
             });
+            // One change to every device at a time (faz-39/02).
+            let bulk = sc.spawn(|| {
+                for n in round * 1_000_000 + 1.. {
+                    let body = format!(r#"{{"selector":{{}},"channel":"c{n}"}}"#);
+                    match json_call(&addr, "POST", "/api/v1/devices/bulk", &auth, &body) {
+                        Some((200, v)) => assert_eq!(v["changed"], DEVICES, "{v}"),
+                        Some((s, v)) => panic!("{s} {v}"),
+                        None => return n - 1,
+                    }
+                }
+                0
+            });
             std::thread::sleep(std::time::Duration::from_millis(700));
             srv.child.kill().unwrap(); // SIGKILL
             srv.child.wait().unwrap();
             for (c, n) in confirmed.iter_mut().zip(operator.join().unwrap()) {
                 *c = n.max(*c);
             }
+            all = bulk.join().unwrap();
             stop.store(true, SeqCst);
         });
+        assert!(all > round * 1_000_000 + 10, "{all}");
         let store = edgeslot_fleet::store::Store::open(&srv.data).unwrap();
         for ((id, _), n) in devices.iter().zip(confirmed) {
             let label = store.read(|d| d.devices[id].labels["n"].clone());
             // One more may have been written whose answer was cut off.
             assert!(label.parse::<u64>().unwrap() >= n, "{id}: {label} < {n}");
         }
+        // The change to all of them is on all of them or on none.
+        let bulk: std::collections::BTreeSet<u64> = store.read(|d| {
+            let of = |x: &edgeslot_fleet::store::Device| x.channel[1..].parse().unwrap();
+            d.devices.values().map(of).collect()
+        });
+        assert!(
+            bulk == [all].into() || bulk == [all + 1].into(),
+            "{bulk:?}, confirmed {all}"
+        );
     }
     assert!(confirmed.iter().all(|n| *n > 2_000_000), "{confirmed:?}");
     assert!(beats.load(SeqCst) > 100, "{beats:?}");

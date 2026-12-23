@@ -10,7 +10,7 @@ a write is safe only once the guest has flushed (or asked for FUA). A cut
 kills qemu and drops the unflushed writes: all of them, or, as a disk that
 reorders them, all but a random half. Then the VM boots on what is left.
 
-While it runs, operators change, revoke and delete devices, make enrollment
+While it runs, operators change (one or all at once), revoke and delete devices, make enrollment
 tokens and configuration revisions; simulated devices send heartbeats; the
 guest installs package versions in turn beside a running edgeslotd.
 The cut comes right after an answer, right after an install, or at random.
@@ -33,6 +33,7 @@ scripts/vm_first_user.py builds (its kernel). x86, emulated; not a board.
 import argparse
 import glob
 import hashlib
+import http.client
 import json
 import os
 import random
@@ -275,6 +276,7 @@ class Expect:
 
     def __init__(self):
         self.labels, self.revoked, self.deleted, self.tokens = {}, set(), set(), set()
+        self.channels = {}
         self.configs = {}
         self.ops = 0          # confirmed, one event each
         self.open = None      # sent, not answered: (kind, id, value)
@@ -305,7 +307,7 @@ class Cutter:
         """One change; recorded before it is sent and after it is confirmed."""
         e, r = self.e, self.rng
         live = [d for d in e.labels if d not in e.deleted]
-        kind = r.choices(("label", "enroll", "revoke", "delete", "token", "config"), (10, 2, 1, 1, 2, 3))[0]
+        kind = r.choices(("label", "bulk", "enroll", "revoke", "delete", "token", "config"), (10, 6, 2, 1, 1, 2, 3))[0]
         if len(live) < 3:
             kind = "enroll"
         if kind == "enroll":
@@ -314,10 +316,16 @@ class Cutter:
             v = self.call("POST", "/api/v1/enroll", {"token": self.enroll, "public_key": pub,
                                                      "name": f"gw-{len(e.labels)}", "arch": "x86_64", "version": "1"})
             e.labels[v["device"]] = None
+            e.channels[v["device"]] = "stable"
             return
         if kind == "token":
             v = self.call("POST", "/api/v1/enroll-tokens", {"name": f"t{e.ops}"})
             e.tokens.add(v["id"])
+        elif kind == "bulk":  # one change to every device (faz-39/02)
+            to = [d for d in live if d not in e.revoked]
+            e.open = ("bulk", to, f"c{e.ops + 1}")
+            self.call("POST", "/api/v1/devices/bulk", {"selector": {}, "channel": f"c{e.ops + 1}"})
+            e.channels.update(dict.fromkeys(to, f"c{e.ops + 1}"))
         elif kind == "config":
             if not e.configs:
                 v = self.call("POST", "/api/v1/configs", {"name": "c", "selector": {}, "plugin": "meter", "file": "c.toml",
@@ -345,7 +353,7 @@ class Cutter:
 
     def check(self):
         e, late = self.e, self.e.open or (None, None, None)
-        lost = []
+        lost, bulk = [], set()
         for d, n in e.labels.items():
             try:
                 v = self.call("GET", f"/api/v1/devices/{d}")
@@ -365,8 +373,17 @@ class Cutter:
             if d in e.revoked and not v.get("revoked"):
                 self.bad(f"device {d} is no longer revoked")
             e.labels[d] = got
+            if late[0] == "bulk" and d in late[1]:
+                bulk.add(v["channel"])
+                if v["channel"] == late[2]:
+                    e.channels[d] = late[2]
+            if v["channel"] != e.channels[d]:
+                self.bad(f"device {d}: channel {v['channel']}, confirmed {e.channels[d]}")
+            e.channels[d] = v["channel"]
             if v.get("revoked"):
                 e.revoked.add(d)
+        if late[0] == "bulk" and late[2] in bulk and len(bulk) > 1:
+            self.bad(f"a change to every device is on some of them only: {sorted(bulk)}")
         for gone in lost + [d for d in e.deleted if d in e.labels]:
             del e.labels[gone]
         have = {t["id"] for t in self.call("GET", "/api/v1/enroll-tokens")["enroll_tokens"]}
@@ -518,7 +535,7 @@ class Cutter:
                     while self.enroll:
                         self.op()
                         changes += 1
-                except (OSError, ValueError):
+                except (OSError, ValueError, http.client.HTTPException):  # an answer cut short
                     pass
                 t.join()
             self.power_off(disk, qemu)

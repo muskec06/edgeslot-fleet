@@ -75,6 +75,7 @@ fn args() -> Result<Args, String> {
             "--seed" => a.seed = num()?,
             "--panel-every" => a.panel = num()?,
             "--waiters" => a.waiters = num()? as usize,
+            "--says-every" => EVERY.store(num()?.max(1), Ordering::Relaxed),
             "--preview" => PREVIEW.store(num()? as usize, Ordering::Relaxed),
             _ => return Err(format!("unknown argument {k}")),
         }
@@ -218,6 +219,9 @@ fn enroll(a: &Args) -> Result<Vec<Device>, String> {
 /// Numbers each heartbeat's `preview` carries (`--preview`, faz-22/04).
 static PREVIEW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// The interval each heartbeat names (`--says-every`, faz-39/02).
+static EVERY: AtomicU64 = AtomicU64::new(30);
+
 fn heartbeat(i: usize, round: u64) -> Vec<u8> {
     let plugins: Vec<Value> = ["modbus-reader", "mqtt-bridge", "meter"]
         .iter()
@@ -226,7 +230,7 @@ fn heartbeat(i: usize, round: u64) -> Vec<u8> {
                         "rss_kb": 1200 + (i % 700), "update": "applied"})
         })
         .collect();
-    json!({"version": "0.0.1", "arch": "aarch64", "every": 30, "uptime": 100 + round * 30,
+    json!({"version": "0.0.1", "arch": "aarch64", "every": EVERY.load(Ordering::Relaxed), "uptime": 100 + round * 30,
            "mem_kb": 180_000 + ((i as u64 * 37 + round * 101) % 20_000), "mem_total_kb": 1_000_000,
            "channel": "stable", "plugins": plugins, "failed": [], "configs": {},
            "preview": preview(i, round)})

@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-39/02-toplu-degisiklik-kilidi
-**Rapor sayacı:** 2/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-39/03-uzun-kosu
+**Rapor sayacı:** 3/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-23-faz-38-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı)
 
@@ -62,7 +62,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-elektrik-kesintisi](steps/faz-39/00-elektrik-kesintisi.md) | tamam | (3c749f6) |
 | [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | tamam | (3d129f4) |
-| [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | bekliyor |  |
+| [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | tamam | (bu commit) |
 | [03-uzun-kosu](steps/faz-39/03-uzun-kosu.md) | bekliyor |  |
 | [04-faz39-kapisi](steps/faz-39/04-faz39-kapisi.md) | bekliyor |  |
 
@@ -82,6 +82,13 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-39/02-toplu-degisiklik-kilidi — tamam (bu commit)
+- Ne var: toplu değişiklik tek dosyada, bir `fsync` ile yanıttan önce diskte; cihaz kayıtları sonra kilit dışında yazılır (`journal.rs`, `Tx::patch`, D-240). Değişiklik ya bütün cihazlarda ya hiçbirinde
+- Ölçüm (`scripts/many_records.py`, 10 000 cihaz, en uzun nabız, x86; kart ölçülmedi), önce → sonra (üç koşunun en kötüsü): etiket 4199 → 30, CSV 3846 → 64, yayın dalgası 4382 → 65, geri alma 7054 → 33, toplu yeniden başlatma (önce ölçülemedi) 74, 10 000 cihaz birden susunca 11 057 → 63 ms → results/2026-12-23-many-records.json
+- Aynı gözle bulunan: uyarı ve toplu eylem taramaları cihaz sayısının karesiyle büyüyordu; açık uyarıların "n dk önce" metni her değişiminde diske yazılıyordu
+- Çökme: öldürme testi ve `power_cut.py` toplu değişikliği de kapsar: 32 kesinti, 882 değişiklik, 99 kurulum, 0 kayıp, yarım değişiklik yok → results/2026-12-23-power-cut-bulk.json
+- Açık/sorun: tek kayıt değişikliği ve yayın kaydı hâlâ kilit altında `fsync`'lenir; diskin takıldığı anda (~200 ms, birkaç koşuda bir görüldü) o sürede nabız bekler. 10 000 hedefli yayın her saniye kilidi ~30 ms tutar
+
 ### faz-39/01-dolu-disk — tamam (3d129f4)
 - Ne var: `scripts/disk_full.py` (check.sh'te `disk-full`): 60 ve 24 MB'lık gerçek ext4 disklerde sunucu ve cihaz, başka bir program diski son bloğa dek doldururken. 35/35 (art arda 3 koşu + kontrol) → results/2026-12-23-disk-full.json; x86, kart ölçülmedi
 - Cihazda bulunup düzeltilen (açık depo 446f70d): diskte yer yokken başlaması gereken plugin yer açılsa da "failed" kalıyordu; sağlam yeni sürüm geri alınıp kara listeye giriyordu; plugin günlüğü bir yazma hatasından sonra susuyordu; sığmayan güncelleme son yeri de dolduruyordu; yapılandırma "failed" kalabiliyordu
@@ -96,11 +103,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Düzeltildi (D-238): kayıt klasörü ve olay günlüğü yanıttan önce fsync; bozuk günlük sonu açılışta ayrılır; hasarlı geçmiş günlüğünün arkasına yazılmaz; anahtar yarım kalmaz; açık depoda (058151b) ajan dosyaları, keygen, pack
 - edgeslotd'nin slot kurulumunda hata çıkmadı. Hız: toplu değişiklik eskisiyle aynı aralıkta (362–658; eski 357–1043 ms), yedekte en uzun nabız 10,7 ms, TLS ardında 5000 cihaz p99 49 ms
 - Açık/sorun: fsync'in kendisi hata verirse değişiklik yine "tamam" yanıtı alır (yalnız günlük + `record_write_errors`) → 39/01. Disk katmanında sıra bozma az sınandı (17 blok); 32 bit ve SD kart sınanmadı
-
-### faz-38/04-faz38-kapisi — tamam (8fe56c4)
-- Kapı: scripts/gate_faz38.py 48/48 (ilk koşu 46/48; iki kontrol düzeltmeden sonra yeniden) → results/2026-12-23-gate-faz38.json. x86_64, arm64 ve armv7 VM'de 24/24
-- Kapının yakaladığı gerileme: 38/03'ten sonra nginx ardında 5000 cihazda nabız p99 40–46 → 291–432 ms. Neden: nabız kaydı artık cihazın beklemesini uyandırmıyor, beklemeler hep birlikte bitiyordu. Düzeltme: her cihaz kendi anında (D-236): 51–55 ms; kapıda 45 ms → results/2026-12-23-wait-turns.json
-- Yedekte en uzun nabız 14,4 / 25,0 / 15,3 ms (< 35, üç koşu)
-- Ölçüt değişti: 1000 cihazlık toplu değişiklik sınırı artık 1000 ms ya da diskin aynı andaki 1000 `fsync` süresinin 1,5 katı. İlk koşuda 1027 ms'ydi; gerileme değil (dönüşümlü ortanca eski 879, yeni 922 ms)
-- Açık/sorun: o toplu değişiklik boyunca depo kilitli, bütün filo bekler → faz-39/02
-- Karar: D-237 (devam); yayın kullanıcıya yeniden soruldu

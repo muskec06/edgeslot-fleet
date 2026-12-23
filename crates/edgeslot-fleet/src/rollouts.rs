@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 
 use crate::api::{App, Caller};
 use crate::http::{Request, Response};
+use crate::journal::{Group, Patch};
 use crate::store::{self, Device, Tx};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -172,32 +173,65 @@ pub fn plan(n: usize, canary: u32, steps: &[u32]) -> (Vec<usize>, usize) {
     (wave_of, bounds.len())
 }
 
-fn set_pin(tx: &mut Tx, id: &str, package: &str, version: Option<&str>) {
-    if let Some(mut d) = tx.data.devices.get(id).cloned() {
-        match version {
-            Some(v) => d.pins.insert(package.to_string(), v.to_string()),
-            None => d.pins.remove(package),
-        };
-        tx.keep(d);
+/// What a new rollout needs of a device.
+struct Picked {
+    /// Not labelled a canary.
+    later: bool,
+    name: String,
+    id: String,
+    /// The version of the package it runs, and its pin.
+    runs: Option<String>,
+    pin: Option<String>,
+}
+
+/// The pins one step changes: device to version (none: no pin).
+type Pins = BTreeMap<String, Option<String>>;
+
+/// Pins `package` on many devices as one change (faz-39/02), before the
+/// rollout's own record says so. On a full disk memory has the pins all the
+/// same, as [`Tx::keep`] does.
+fn set_pins(tx: &mut Tx, package: &str, pins: Pins) {
+    let mut by: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
+    for (id, v) in pins {
+        by.entry(v).or_default().push(id);
+    }
+    let groups: Vec<Group> = by
+        .into_iter()
+        .map(|(v, devices)| Group {
+            patch: Patch::pin(package, v.as_deref()),
+            devices,
+        })
+        .collect();
+    if groups.is_empty() || tx.patch_first(groups.clone()).is_ok() {
+        return;
+    }
+    for g in groups {
+        for id in &g.devices {
+            if let Some(mut d) = tx.data.devices.get(id).cloned() {
+                g.patch.apply(&mut d);
+                tx.keep(d);
+            }
+        }
     }
 }
 
 impl App {
     /// The devices a selector picks, canary-labelled ones (`ring=canary`) first.
-    fn targets_for(&self, sel: &BTreeMap<String, String>) -> Vec<Device> {
-        let mut v: Vec<Device> = self.store.read(|d| {
+    fn targets_for(&self, sel: &BTreeMap<String, String>, package: &str) -> Vec<Picked> {
+        let mut v: Vec<Picked> = self.store.read(|d| {
             d.devices
                 .values()
                 .filter(|x| !x.revoked && label_match(x, sel))
-                .cloned()
+                .map(|d| Picked {
+                    later: d.labels.get("ring").map(String::as_str) != Some("canary"),
+                    name: d.name.clone(),
+                    id: d.id.clone(),
+                    runs: running(d, package).map(|r| r.0),
+                    pin: d.pins.get(package).cloned(),
+                })
                 .collect()
         });
-        v.sort_by_key(|d| {
-            (
-                d.labels.get("ring").map(String::as_str) != Some("canary"),
-                d.name.clone(),
-            )
-        });
+        v.sort_by(|a, b| (a.later, &a.name).cmp(&(b.later, &b.name)));
         v
     }
 
@@ -245,14 +279,14 @@ impl App {
                 &format!("a rollout of {package} is already active"),
             ));
         }
-        let mut devices = self.targets_for(&selector);
+        let mut devices = self.targets_for(&selector, &package);
         if devices.is_empty() {
             return Err(bad("no_devices", "the selector matches no device"));
         }
         // The runtime and the agent update only where they are slots
         // (installed with `--runtime-root`, as install.sh does).
         if crate::devices::RUNTIME_PACKAGES.contains(&package.as_str()) {
-            devices.retain(|d| running(d, &package).is_some());
+            devices.retain(|d| d.runs.is_some());
             if devices.is_empty() {
                 return Err(bad(
                     "no_devices",
@@ -264,16 +298,16 @@ impl App {
         let (wave_of, waves) = plan(devices.len(), canary, &steps);
         let now = self.now();
         let targets = devices
-            .iter()
+            .into_iter()
             .zip(wave_of)
             .map(|(d, w)| {
                 (
-                    d.id.clone(),
+                    d.id,
                     Target {
                         wave: w,
                         state: TargetState::Pending,
-                        previous: running(d, &package).map(|r| r.0),
-                        previous_pin: d.pins.get(&package).cloned(),
+                        previous: d.runs,
+                        previous_pin: d.pin,
                         since: 0,
                         seen: 0,
                         detail: String::new(),
@@ -316,7 +350,7 @@ impl App {
     }
 
     /// Pins every touched device back to what it had; marks them.
-    fn roll_back(tx: &mut Tx, r: &mut Rollout, now: u64) {
+    fn roll_back(pins: &mut Pins, r: &mut Rollout, now: u64) {
         for (id, t) in r.targets.iter_mut() {
             if matches!(
                 t.state,
@@ -327,8 +361,8 @@ impl App {
             ) {
                 // The previous version as a pin brings back an older one;
                 // a device that had none goes back to its old pin (or none).
-                let back = t.previous.as_deref().or(t.previous_pin.as_deref());
-                set_pin(tx, id, &r.package, back);
+                let back = t.previous.as_ref().or(t.previous_pin.as_ref());
+                pins.insert(id.clone(), back.cloned());
                 t.state = TargetState::RolledBack;
                 t.since = now;
             }
@@ -351,7 +385,9 @@ impl App {
                     continue;
                 };
                 let before = r.clone();
-                self.step(tx, &mut r, now);
+                let mut pins = Pins::new();
+                Self::step(tx, &mut pins, &mut r, now);
+                set_pins(tx, &r.package, pins);
                 if r != before {
                     r.updated = now;
                     tx.keep(r);
@@ -360,7 +396,8 @@ impl App {
         });
     }
 
-    fn step(&self, tx: &mut Tx, r: &mut Rollout, now: u64) {
+    /// What the step pins goes to `pins`; the caller sets them.
+    fn step(tx: &mut Tx, pins: &mut Pins, r: &mut Rollout, now: u64) {
         let pkg = r.package.clone();
         let ver = r.version.clone();
         // Start the current wave; a device outside its maintenance window
@@ -397,7 +434,7 @@ impl App {
                     continue;
                 }
                 t.detail.clear();
-                set_pin(tx, id, &pkg, Some(&ver));
+                pins.insert(id.clone(), Some(ver.clone()));
                 tx.data.pin_unsent.insert(id.clone());
                 t.state = TargetState::Updating;
                 t.since = now;
@@ -434,13 +471,13 @@ impl App {
             if t.state != TargetState::Updating {
                 continue;
             }
-            let Some(d) = tx.data.devices.get(id).cloned() else {
+            let Some(d) = tx.data.devices.get(id) else {
                 t.state = TargetState::Skipped;
                 t.detail = "device removed".into();
                 continue;
             };
             let online = tx.data.live.get(id).is_some_and(|l| l.online);
-            let run = running(&d, &pkg);
+            let run = running(d, &pkg);
             let heard = tx.data.heard(id);
             // It had a heartbeat answer with the new pin.
             let told = heard > t.since || heard == t.since && !tx.data.pin_unsent.contains(id);
@@ -451,7 +488,7 @@ impl App {
                 t.state = TargetState::Failed;
                 t.detail = why;
             };
-            if rolled_back_on(&d, &pkg, &ver) {
+            if rolled_back_on(d, &pkg, &ver) {
                 fail(t, "rolled back on the device (health check failed)".into());
             } else if let Some((v, state, restarts)) = run.filter(|r| r.0 == ver) {
                 if state == "trial" {
@@ -525,7 +562,7 @@ impl App {
             .filter(|t| matches!(t.state, TargetState::Failed | TargetState::TimedOut))
             .count() as u32;
         if failed >= r.max_failures {
-            Self::roll_back(tx, r, now);
+            Self::roll_back(pins, r, now);
             r.state = State::RolledBack;
             r.reason = format!("{failed} device(s) failed (limit {})", r.max_failures);
             tx.event(
@@ -556,8 +593,8 @@ impl App {
                 // Devices that failed under the limit go back to what they ran.
                 for (id, t) in r.targets.iter() {
                     if matches!(t.state, TargetState::Failed | TargetState::TimedOut) {
-                        let back = t.previous.as_deref().or(t.previous_pin.as_deref());
-                        set_pin(tx, id, &pkg, back);
+                        let back = t.previous.as_ref().or(t.previous_pin.as_ref());
+                        pins.insert(id.clone(), back.cloned());
                     }
                 }
                 let healthy = r
@@ -704,7 +741,7 @@ impl App {
                 let sel: BTreeMap<String, String> =
                     serde_json::from_value(body()["selector"].clone()).unwrap_or_default();
                 let pkg = body()["package"].as_str().unwrap_or("").to_string();
-                let devs = self.targets_for(&sel);
+                let devs = self.targets_for(&sel, &pkg);
                 let canary = body()["canary"].as_u64().unwrap_or(1) as u32;
                 let steps: Vec<u32> =
                     serde_json::from_value(body()["steps"].clone()).unwrap_or(vec![25, 50, 100]);
@@ -716,7 +753,7 @@ impl App {
                 let mut versions: BTreeMap<String, usize> = BTreeMap::new();
                 for d in &devs {
                     *versions
-                        .entry(running(d, &pkg).map_or("not installed".into(), |r| r.0))
+                        .entry(d.runs.clone().unwrap_or("not installed".into()))
                         .or_default() += 1;
                 }
                 Response::json(
@@ -803,7 +840,9 @@ impl App {
                             "rollback",
                             State::Running | State::Paused | State::Done | State::Aborted,
                         ) => {
-                            Self::roll_back(tx, &mut r, now);
+                            let mut pins = Pins::new();
+                            Self::roll_back(&mut pins, &mut r, now);
+                            set_pins(tx, &r.package, pins);
                             r.state = State::RolledBack;
                             r.reason = format!("rolled back by {who}");
                             true

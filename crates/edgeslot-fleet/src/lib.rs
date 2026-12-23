@@ -20,6 +20,7 @@ pub mod fill;
 pub mod groups;
 pub mod history;
 pub mod http;
+pub mod journal;
 pub mod logs;
 pub mod metrics;
 pub mod monthly;

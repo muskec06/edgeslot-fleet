@@ -12,6 +12,14 @@
 | [03-kilit-disinda-kayit](../steps/faz-38/03-kilit-disinda-kayit.md) | tamam | (0d10484) |
 | [04-faz38-kapisi](../steps/faz-38/04-faz38-kapisi.md) | tamam | (8fe56c4) |
 
+### faz-38/04-faz38-kapisi — tamam (8fe56c4)
+- Kapı: scripts/gate_faz38.py 48/48 (ilk koşu 46/48; iki kontrol düzeltmeden sonra yeniden) → results/2026-12-23-gate-faz38.json. x86_64, arm64 ve armv7 VM'de 24/24
+- Kapının yakaladığı gerileme: 38/03'ten sonra nginx ardında 5000 cihazda nabız p99 40–46 → 291–432 ms. Neden: nabız kaydı artık cihazın beklemesini uyandırmıyor, beklemeler hep birlikte bitiyordu. Düzeltme: her cihaz kendi anında (D-236): 51–55 ms; kapıda 45 ms → results/2026-12-23-wait-turns.json
+- Yedekte en uzun nabız 14,4 / 25,0 / 15,3 ms (< 35, üç koşu)
+- Ölçüt değişti: 1000 cihazlık toplu değişiklik sınırı artık 1000 ms ya da diskin aynı andaki 1000 `fsync` süresinin 1,5 katı. İlk koşuda 1027 ms'ydi; gerileme değil (dönüşümlü ortanca eski 879, yeni 922 ms)
+- Açık/sorun: o toplu değişiklik boyunca depo kilitli, bütün filo bekler → faz-39/02
+- Karar: D-237 (devam); yayın kullanıcıya yeniden soruldu
+
 ### faz-38/03-kilit-disinda-kayit — tamam (0d10484)
 - Ne var: `Tx::put_later` + `Store::write_later` (tek yazıcı iş parçacığı): nabzın yenileme kaydı kilit dışında; aynı cihazın yeni yazması ya da silinmesi kuyruktakini düşürür, sürmekte olanı bekler. Kapanışta kuyruk boşaltılır; `/metrics` `records_waiting`, `record_write_errors` (D-235)
 - Ölçüm (yedek sürerken en uzun nabız, 10k + 10k, x86; kart ölçülmedi): 16,7 / 11,6 / 20,3 ms (önce 41–52, hedef < 35); `--history-by` ile 15,5 / 12,9 ms → results/2026-12-23-record-after-lock.json
