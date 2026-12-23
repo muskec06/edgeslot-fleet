@@ -62,7 +62,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-elektrik-kesintisi](steps/faz-39/00-elektrik-kesintisi.md) | tamam | (3c749f6) |
 | [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | tamam | (3d129f4) |
-| [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | tamam | (bu commit) |
+| [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | tamam | (5549d1c) |
 | [03-uzun-kosu](steps/faz-39/03-uzun-kosu.md) | bekliyor |  |
 | [04-faz39-kapisi](steps/faz-39/04-faz39-kapisi.md) | bekliyor |  |
 
@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-39/02-toplu-degisiklik-kilidi — tamam (bu commit)
+### faz-39/02-toplu-degisiklik-kilidi — tamam (5549d1c)
 - Ne var: toplu değişiklik tek dosyada, bir `fsync` ile yanıttan önce diskte; cihaz kayıtları sonra kilit dışında yazılır (`journal.rs`, `Tx::patch`, D-240). Değişiklik ya bütün cihazlarda ya hiçbirinde
 - Ölçüm (`scripts/many_records.py`, 10 000 cihaz, en uzun nabız, x86; kart ölçülmedi), önce → sonra (üç koşunun en kötüsü): etiket 4199 → 30, CSV 3846 → 64, yayın dalgası 4382 → 65, geri alma 7054 → 33, toplu yeniden başlatma (önce ölçülemedi) 74, 10 000 cihaz birden susunca 11 057 → 63 ms → results/2026-12-23-many-records.json
 - Aynı gözle bulunan: uyarı ve toplu eylem taramaları cihaz sayısının karesiyle büyüyordu; açık uyarıların "n dk önce" metni her değişiminde diske yazılıyordu
