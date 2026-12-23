@@ -229,6 +229,8 @@ impl App {
                 f.sync_all().map_err(|e| e.to_string())?;
             }
             std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+            // Before the journal it replaces is removed.
+            crate::store::sync_dir(path.parent().unwrap_or(path))?;
             Ok((len as usize, hold, shadow))
         })();
         if r.is_err() {
@@ -470,7 +472,7 @@ impl App {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(format!("{JOURNAL}: {e}; history from the snapshot only")),
         };
-        let (recs, damaged) = records(&journal);
+        let (recs, mut damaged) = records(&journal);
         let ids: std::collections::HashSet<String> =
             self.store.read(|d| d.devices.keys().cloned().collect());
         let mut applied = 0;
@@ -506,7 +508,10 @@ impl App {
                 }
                 Ok(Some((samples, days, dev, changes)))
             })();
-            let Ok(r) = r else { break };
+            let Ok(r) = r else {
+                damaged = true;
+                break;
+            };
             let Some((samples, days, dev, changes)) = r else {
                 skipped += 1;
                 continue;
@@ -537,6 +542,11 @@ impl App {
         }
         if damaged {
             line.push_str(" (the rest of the journal was damaged or cut: left out)");
+        }
+        if damaged {
+            // Records behind the damage would never be read: the next write
+            // is a snapshot, which starts a new journal (faz-39/00).
+            return Ok(line);
         }
         // What is in memory now is on disk: the next write is a journal record.
         let lo = shadow_lo(self.now());
@@ -945,6 +955,12 @@ mod tests {
                 .len(),
             4
         );
+        // What is written next must not go behind the damage, where no
+        // load would reach it: a snapshot, and the journal starts anew.
+        let snapshot = std::fs::read(d.join(FILE)).unwrap();
+        assert!(c.write_history().unwrap().snapshot);
+        assert!(!j.exists());
+        std::fs::write(d.join(FILE), snapshot).unwrap();
         // Replayed twice over a snapshot that has it all: no change.
         std::fs::write(&j, [bytes.clone(), bytes.clone()].concat()).unwrap();
         let e = app(&d);

@@ -197,6 +197,11 @@ fn run(args: &[String]) -> Result<(), String> {
                 "{}: another edgeslot-fleet serves this folder",
                 a.data.display()
             ))?;
+            if let Some(n) = store.repair_events()? {
+                eprintln!(
+                    "edgeslot-fleet: event log: {n} bytes at its end were not whole (power cut?): set aside"
+                );
+            }
             if store.read(|d| d.tokens.is_empty() && d.users.is_empty()) {
                 eprintln!(
                     "edgeslot-fleet: nobody can sign in yet: edgeslot-fleet admin user NAME --data {}",
@@ -584,6 +589,7 @@ fn backup(args: &[String]) -> Result<(), String> {
         return Err(e);
     }
     std::fs::rename(&tmp, &out).map_err(|e| format!("{}: {e}", out.display()))?;
+    edgeslot_fleet::store::sync_dir(out.parent().unwrap_or(&out))?;
     let size = std::fs::metadata(&out).map_or(0, |m| m.len());
     eprintln!(
         "backup written to {} ({size} bytes); it holds the server key: keep it like the data folder",
@@ -661,6 +667,7 @@ fn open_data(data: &std::path::Path) -> Result<Store, String> {
                 ));
             }
             std::fs::rename(&tmp, &out).map_err(|e| format!("{}: {e}", out.display()))?;
+            edgeslot_fleet::store::sync_dir(out.parent().unwrap_or(&out))?;
             upgrade::mark(data)?;
             eprintln!(
                 "edgeslot-fleet: data folder upgraded from format {from} to {}; the backup before it: {}",

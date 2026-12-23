@@ -430,7 +430,13 @@ an admin; events `window.create`, `window.delete`. Windows are a record kind
 `enroll/`, ...) written atomically (temporary file, fsync, rename), and
 `events.jsonl`, append-only; the newest 5000 events stay in memory. Past
 8 MiB the log rotates to `events.1.jsonl` (older ones move up; four are
-kept), and exports read every one of them. `serve` holds a lock on
+kept), and exports read every one of them.
+An answer to a change means it survives a power cut (faz-39/00): the
+record, its folder and the event about it are fsynced first. An event of
+nobody's doing (a device went offline) reaches the disk within about half a minute;
+after a cut the log's end may be half written, and the server moves that
+end to `events.cut-<time>.jsonl`, notes it as `log.repaired` and goes on
+with a chain that verifies. `serve` holds a lock on
 `DIR/serve.lock`: one server a folder.
 
 Every event line carries `prev`, the SHA-256 of the line before it
@@ -623,7 +629,9 @@ lock (faz-38/03): a crash in between leaves the older, whole record, and
 the device's next heartbeat brings it up to date. What an operator or the
 server itself decides (pins, labels, revocation, configuration, tokens) is
 on disk before it is answered, and an older record never replaces a newer
-one; a test kills the server amid both (`tests/serve.rs`).
+one; a test kills the server amid both (`tests/serve.rs`), and
+`scripts/power_cut.py` cuts the power of a VM with the server and a device
+in it, on a disk that loses what was not flushed.
 `edgeslot_fleet_records_waiting` and `edgeslot_fleet_record_write_errors`
 show the queue and the writes that failed.
 

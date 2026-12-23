@@ -922,8 +922,10 @@ mod tests {
             app.clock.store(t, std::sync::atomic::Ordering::Relaxed);
             get(&app, "/api/v1/info", Some(&c)).status
         };
-        assert_eq!(at(now + 7199), 200);
-        assert_eq!(at(now + 7200), 401);
+        // From when it was opened: the clock may have ticked since `now`.
+        let opened = list.iter().map(|x| x.opened).max().unwrap();
+        assert_eq!(at(opened + 7199), 200);
+        assert_eq!(at(opened + 7200), 401);
         for (w, expect) in why.iter().zip([
             "has no groups",
             "signature",

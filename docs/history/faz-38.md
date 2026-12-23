@@ -12,6 +12,14 @@
 | [03-kilit-disinda-kayit](../steps/faz-38/03-kilit-disinda-kayit.md) | tamam | (0d10484) |
 | [04-faz38-kapisi](../steps/faz-38/04-faz38-kapisi.md) | tamam | (8fe56c4) |
 
+### faz-38/02-tls-ardinda-yuk — tamam (f910bcf)
+- Ölçüm (scripts/tls_load.py; Debian 12'nin nginx 1.22'si, belgedeki blok, her istekte yeni TLS el sıkışması; x86, 4 çekirdek, üretici aynı makinede; kart ölçülmedi) → results/2026-12-23-tls-load.json
+- Belgedeki ayar, 5000 bekleyen cihaz: hata 0, nabız p99 45–47 ms (vekilsiz 9), nginx bir çekirdeğin %27'si, 151 MB. 1000 cihaz: p99 8 ms (vekilsiz 1,5)
+- Debian varsayılanı: işçi başına 383 bekleyen cihaz (hesap ~380'di); dolunca nabızlar da reddedilir (5000 cihazda nabızların %99'u 502)
+- Reload: kimse kopmaz, bellek bir süre 283 MB. Restart: herkes bir kez kopar; benzetilen cihazlar (1 s sonra dener) 4 s'de döndü, gerçek ajan bir sonraki turunu bekler
+- Düzeltildi: kopan bekleme bağlantısı süresi dolana dek sayılıyor ve cihazın 4 yerinden birini tutuyordu (5000 cihaz 9493 görünüyordu); nginx erişim günlüğü günde 0,9 GB (1000) / 3,9 GB (5000) büyüyordu → belgede `access_log off`; sunucu başarılı nabız ve beklemeyi journal'a yazmaz
+- Açık/sorun: p99 farkının ne kadarı ölçüm düzeneğinden (cihaz tarafındaki ikinci nginx) geliyor, ayrılmadı
+
 ### faz-38/01-sertifika-suresi-uyarisi — tamam (0a87540)
 - Ne var: src/tls.rs: https `--public-url` varsa sunucu sertifikanın bitişini curl ile okur (günde bir; uyarı açıkken saatte, dolmuş ya da okunamıyorken dakikada bir). Yerleşik uyarılar `tls.expiring` (21 gün, 7 gün, bitiş; her aşama yeniden bildirir) ve `tls.unread` (bir gün okunamazsa); Alerts sayfasında tarih kutusu, `/info` `tls`, `/metrics` `tls_certificate_expiry_seconds` (D-234)
 - Sınandı: 4 birim testi; Debian 12 x86_64 VM'de 24/24: dolan sertifikada uyarı açıldı, yenilemeden 36 s sonra elle bir şey yapmadan kapandı (öykünülmüş) → results/2026-12-23-vm-first-user-watch.json. ARM VM'ler bu üç yeni kontrolle koşulmadı (38/04 kapısı koşar)

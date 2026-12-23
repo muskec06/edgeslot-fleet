@@ -1,6 +1,6 @@
 //! Persistent state: one JSON file per record under `<data>/<kind>/<id>.json`
 //! (D-138), loaded into memory at start, written atomically (temporary file,
-//! fsync, rename) on every change, plus an append-only event log
+//! fsync, rename, the folder's fsync) on every change, plus an append-only event log
 //! (`<data>/events.jsonl`) of which the newest entries stay in memory.
 //!
 //! Every change goes through [`Store::update`] under one lock, so the files
@@ -355,7 +355,9 @@ fn rotate(dir: &Path) -> std::io::Result<u64> {
             fs::rename(&from, dir.join(format!("events.{}.jsonl", k + 1)))?;
         }
     }
+    File::open(dir.join(EVENTS_FILE))?.sync_all()?;
     fs::rename(dir.join(EVENTS_FILE), dir.join("events.1.jsonl"))?;
+    File::open(dir)?.sync_all()?;
     Ok(gone)
 }
 
@@ -375,6 +377,7 @@ pub struct Store {
     /// When each kind was last reloaded from disk (see [`Store::reload`]).
     reloaded: Mutex<std::collections::HashMap<&'static str, std::time::Instant>>,
     backlog: Backlog,
+    settle: Settle,
 }
 
 /// A kind is read from disk again at most this often: a miss on an unknown
@@ -390,6 +393,12 @@ pub struct Tx<'a> {
     pub data: MutexGuard<'a, Data>,
     touched: Vec<(&'static str, String)>,
     backlog: &'a Backlog,
+    /// Folders with a record written or removed.
+    dirs: std::collections::BTreeSet<&'static str>,
+    /// Events written; one by a person or beside a record is durable
+    /// before the answer, others (a device went offline) soon enough.
+    events: bool,
+    durable_event: bool,
 }
 
 fn record_bytes<T: Record>(r: &T) -> Result<Vec<u8>, String> {
@@ -398,7 +407,104 @@ fn record_bytes<T: Record>(r: &T) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Writes a file whole and durably: also the name survives a power cut.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_whole(path, bytes)?;
+    path.parent().map_or(Ok(()), sync_dir)
+}
+
+/// fsyncs a folder: files made, renamed or removed in it stay so.
+pub fn sync_dir(dir: &Path) -> Result<(), String> {
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    File::open(dir)
+        .and_then(|f| f.sync_all())
+        .map_err(|e| format!("{}: {e}", dir.display()))
+}
+
+/// What is written but may not survive a power cut yet (faz-39/00): a
+/// record's rename or removal needs its folder fsynced, an event its file.
+/// Changes are made under the store's lock, then made durable after it and
+/// before anyone is told; those waiting at the same time share one round.
+#[derive(Default)]
+struct Settle {
+    want: Mutex<Unsettled>,
+    /// The last ticket whose changes are durable.
+    done: Mutex<u64>,
+}
+
+#[derive(Default)]
+struct Unsettled {
+    ticket: u64,
+    /// Folders below the data folder; "" is that folder itself.
+    dirs: std::collections::BTreeSet<&'static str>,
+    events: bool,
+}
+
+impl Settle {
+    fn want(&self) -> MutexGuard<'_, Unsettled> {
+        self.want.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Notes what a change left to do, under the store's lock.
+    fn note(&self, dirs: &std::collections::BTreeSet<&'static str>, events: bool) -> u64 {
+        let mut w = self.want();
+        w.ticket += 1;
+        w.dirs.extend(dirs);
+        w.events |= events;
+        w.ticket
+    }
+
+    /// Returns when the changes up to `ticket` are durable. A failure is
+    /// tried again with the next change.
+    fn settle(&self, dir: &Path, ticket: u64) -> Result<(), String> {
+        let mut done = self.done.lock().unwrap_or_else(|p| p.into_inner());
+        if *done >= ticket {
+            return Ok(());
+        }
+        let now = {
+            let mut w = self.want();
+            Unsettled {
+                ticket: w.ticket,
+                dirs: std::mem::take(&mut w.dirs),
+                events: std::mem::take(&mut w.events),
+            }
+        };
+        let r = (|| {
+            if now.events {
+                sync_events(dir)?;
+            }
+            for d in &now.dirs {
+                sync_dir(&dir.join(d))?;
+            }
+            Ok(())
+        })();
+        match &r {
+            Ok(()) => *done = now.ticket,
+            Err(_) => {
+                let mut w = self.want();
+                w.dirs.extend(now.dirs);
+                w.events |= now.events;
+            }
+        }
+        r
+    }
+}
+
+fn sync_events(dir: &Path) -> Result<(), String> {
+    let p = dir.join(EVENTS_FILE);
+    match File::open(&p).and_then(|f| f.sync_all()) {
+        // Rotated away just now: that synced it.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        r => r.map_err(|e| format!("{}: {e}", p.display())),
+    }
+}
+
+/// Replaces a file whole; durable once its folder is fsynced.
+fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("tmp");
     let r = (|| {
         let mut f = File::create(&tmp)?;
@@ -497,7 +603,7 @@ impl Store {
             return false;
         };
         let path = self.dir.join(Device::KIND).join(format!("{id}.json"));
-        let r = bytes.and_then(|b| write_atomic(&path, &b));
+        let r = bytes.and_then(|b| write_whole(&path, &b));
         self.backlog.lock().busy = None;
         self.backlog.news.notify_all();
         if let Err(e) = r {
@@ -567,34 +673,98 @@ impl Store {
         load::<crate::windows::Window>(dir, &mut d)?;
         load::<crate::actions::Bulk>(dir, &mut d)?;
         load::<crate::monthly::Frozen>(dir, &mut d)?;
-        d.event_lines = event_files(dir).iter().map(|f| lines_in(f)).sum();
-        // The chain goes on from the last line written, in whichever file.
-        if let Some(f) = event_files(dir).last() {
-            let text = fs::read_to_string(f).unwrap_or_default();
-            if let Some(l) = text.lines().rev().find(|l| !l.is_empty()) {
-                d.last_event = edgeslot_tool::audit::line_hash(l);
-            }
-        }
-        let ev = dir.join(EVENTS_FILE);
-        if let Ok(f) = File::open(&ev) {
-            for line in BufReader::new(f).lines().map_while(Result::ok) {
-                if let Ok(e) = serde_json::from_str::<Event>(&line) {
-                    d.events.push_back(e);
-                    if d.events.len() > EVENTS_IN_MEMORY {
-                        d.events.pop_front();
-                    }
-                }
-            }
-        }
+        load_events(dir, &mut d);
         Ok(Store {
             dir: dir.to_path_buf(),
             data: Mutex::new(d),
             on_put: Default::default(),
             backlog: Default::default(),
+            settle: Default::default(),
             reloaded: Default::default(),
         })
     }
 
+    /// After a power cut the log may end in a half line or in zeros: lines
+    /// that were not yet durable, so never confirmed to anyone. New lines
+    /// would go behind them and the chain would never verify again. They
+    /// are moved to `events.cut-<time>.jsonl`, and an event says so. Only
+    /// for the server that holds the folder's lock: to anyone else the end
+    /// may be a line being written.
+    pub fn repair_events(&self) -> Result<Option<u64>, String> {
+        let p = self.dir.join(EVENTS_FILE);
+        let err = |e: std::io::Error| format!("{}: {e}", p.display());
+        let mut tx = self.data.lock().unwrap_or_else(|p| p.into_inner());
+        let bytes = match fs::read(&p) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(err(e)),
+        };
+        // Whole lines up to the first zero. A line that is wrong in any
+        // other way is not a power cut's doing: verification must find it.
+        let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+        let good = bytes[..end]
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .map_or(0, |i| i + 1);
+        if good == bytes.len() {
+            return Ok(None);
+        }
+        let cut = self.dir.join(format!("events.cut-{}.jsonl", now()));
+        write_atomic(&cut, &bytes[good..])?;
+        let f = OpenOptions::new().write(true).open(&p).map_err(err)?;
+        f.set_len(good as u64).map_err(err)?;
+        f.sync_all().map_err(err)?;
+        tx.events.clear();
+        tx.last_event.clear();
+        load_events(&self.dir, &mut tx);
+        drop(tx);
+        let n = (bytes.len() - good) as u64;
+        self.update(|t| {
+            t.event(
+                "log.repaired",
+                "",
+                "",
+                format!(
+                    "{n} bytes at the log's end were not whole (power cut?); kept in {}",
+                    cut.file_name().unwrap_or_default().to_string_lossy()
+                ),
+            )
+        });
+        self.sync_log()?;
+        Ok(Some(n))
+    }
+
+    /// Makes every event written so far durable: before its head is signed
+    /// and leaves the server, or a line lost with the power would look
+    /// removed.
+    pub fn sync_log(&self) -> Result<(), String> {
+        sync_events(&self.dir)
+    }
+}
+
+fn load_events(dir: &Path, d: &mut Data) {
+    d.event_lines = event_files(dir).iter().map(|f| lines_in(f)).sum();
+    // The chain goes on from the last line written, in whichever file.
+    if let Some(f) = event_files(dir).last() {
+        let text = fs::read_to_string(f).unwrap_or_default();
+        if let Some(l) = text.lines().rev().find(|l| !l.is_empty()) {
+            d.last_event = edgeslot_tool::audit::line_hash(l);
+        }
+    }
+    let ev = dir.join(EVENTS_FILE);
+    if let Ok(f) = File::open(&ev) {
+        for line in BufReader::new(f).lines().map_while(Result::ok) {
+            if let Ok(e) = serde_json::from_str::<Event>(&line) {
+                d.events.push_back(e);
+                if d.events.len() > EVENTS_IN_MEMORY {
+                    d.events.pop_front();
+                }
+            }
+        }
+    }
+}
+
+impl Store {
     /// Every event still on disk (rotated logs included), oldest first,
     /// that `keep` accepts.
     pub fn all_events(&self, keep: impl Fn(&Event) -> bool) -> Vec<Event> {
@@ -703,10 +873,21 @@ impl Store {
             backlog: &self.backlog,
             data: self.data.lock().unwrap_or_else(|p| p.into_inner()),
             touched: Vec::new(),
+            dirs: Default::default(),
+            events: false,
+            durable_event: false,
         };
         let r = f(&mut tx);
         let touched = std::mem::take(&mut tx.touched);
+        let durable = !tx.dirs.is_empty() || tx.durable_event;
+        let ticket = durable.then(|| self.settle.note(&tx.dirs, tx.events));
         drop(tx);
+        if let Some(Err(e)) = ticket.map(|t| self.settle.settle(&self.dir, t)) {
+            self.backlog
+                .errors
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            eprintln!("edgeslot-fleet: {e}");
+        }
         if let Some(hook) = self.on_put.get() {
             for (kind, id) in touched {
                 hook(kind, &id);
@@ -932,7 +1113,8 @@ impl Tx<'_> {
         if T::KIND == Device::KIND {
             self.backlog.claim(&id);
         }
-        write_atomic(&self.dir.join(T::KIND).join(format!("{id}.json")), &bytes)?;
+        write_whole(&self.dir.join(T::KIND).join(format!("{id}.json")), &bytes)?;
+        self.dirs.insert(T::KIND);
         self.touched.push((T::KIND, id.clone()));
         T::table(&mut self.data).insert(id, r);
         Ok(())
@@ -972,7 +1154,9 @@ impl Tx<'_> {
         }
         let p = self.dir.join(T::KIND).join(format!("{id}.json"));
         match fs::remove_file(&p) {
-            Ok(()) => {}
+            Ok(()) => {
+                self.dirs.insert(T::KIND);
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("{}: {e}", p.display())),
         }
@@ -1022,7 +1206,12 @@ impl Tx<'_> {
                 self.data.last_event.clone()
             },
         };
+        self.events = true;
+        self.durable_event |= !actor.is_empty();
         let p = self.dir.join(EVENTS_FILE);
+        if self.data.event_lines == 0 {
+            self.dirs.insert(""); // a new file: its name too
+        }
         let line = serde_json::to_string(&e).unwrap_or_default();
         self.data.last_event = edgeslot_tool::audit::line_hash(&line);
         self.data.event_lines += 1;
@@ -1077,6 +1266,101 @@ mod tests {
     fn on_disk(dir: &Path, id: &str) -> Option<Device> {
         let b = fs::read(dir.join("devices").join(format!("{id}.json"))).ok()?;
         Some(serde_json::from_slice(&b).unwrap())
+    }
+
+    #[test]
+    fn what_a_power_cut_left_at_the_logs_end_is_set_aside() {
+        let dir = tmp("log-cut");
+        let s = Store::open(&dir).unwrap();
+        for i in 0..3 {
+            s.update(|tx| tx.event("t", "", "ada", format!("event {i}")));
+        }
+        assert_eq!(s.repair_events(), Ok(None));
+        let f = dir.join(EVENTS_FILE);
+        let whole = fs::read(&f).unwrap();
+        for (n, tail) in [
+            &b"{\"time\":17"[..],
+            &[0; 5000][..],
+            b"\0\0\0\n{\"time\":1}\n",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for old in fs::read_dir(&dir).unwrap().flatten() {
+                if old.file_name().to_string_lossy().contains("cut-") {
+                    fs::remove_file(old.path()).unwrap();
+                }
+            }
+            fs::write(&f, [&whole[..], tail].concat()).unwrap();
+            let s = Store::open(&dir).unwrap();
+            assert_eq!(s.repair_events(), Ok(Some(tail.len() as u64)), "{n}");
+            assert_eq!(s.repair_events(), Ok(None));
+            s.update(|tx| tx.event("t", "", "ada", "after"));
+            let text = fs::read_to_string(&f).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines.len(), 5);
+            assert_eq!(s.event_head().0, 5);
+            assert!(lines[3].contains("log.repaired"));
+            for w in lines.windows(2) {
+                let e: Event = serde_json::from_str(w[1]).unwrap();
+                assert_eq!(e.prev, edgeslot_tool::audit::line_hash(w[0]));
+            }
+            let kept = fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .find(|e| e.file_name().to_string_lossy().starts_with("events.cut-"));
+            assert_eq!(fs::read(kept.unwrap().path()).unwrap(), tail);
+        }
+        // A line changed by hand is left for verification to find.
+        let edited = [&whole[..], b"not json\n", &whole[..]].concat();
+        fs::write(&f, &edited).unwrap();
+        assert_eq!(Store::open(&dir).unwrap().repair_events(), Ok(None));
+        assert_eq!(fs::read(&f).unwrap(), edited);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_change_is_settled_before_update_returns() {
+        let dir = tmp("settle");
+        let s = Store::open(&dir).unwrap();
+        s.backlog.lock().on = true;
+        let state = |s: &Store| (s.settle.want().ticket, *s.settle.done.lock().unwrap());
+        // What a device tells, and events of nobody's doing, wait for nothing.
+        s.update(|tx| tx.event("first", "", "ada", "the file is new"));
+        assert_eq!(state(&s), (1, 1));
+        s.update(|tx| {
+            tx.put_later(device("a", "1")).unwrap();
+            tx.event("device.offline", "a", "", "gone");
+        });
+        assert_eq!(state(&s), (1, 1));
+        s.update(|tx| tx.put(device("a", "2"))).unwrap();
+        s.update(|tx| tx.remove::<Device>("a")).unwrap();
+        s.update(|tx| tx.event("x", "", "ada", "by a person"));
+        assert_eq!(state(&s), (4, 4));
+        assert!(s.settle.want().dirs.is_empty() && !s.settle.want().events);
+        // Side by side: everyone returns settled.
+        std::thread::scope(|sc| {
+            for t in 0..8 {
+                let s = &s;
+                sc.spawn(move || {
+                    for i in 0..20 {
+                        s.update(|tx| tx.put(device(&format!("d{t}-{i}"), "1")))
+                            .unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(state(&s), (164, 164));
+        // A failure is counted and stays to be done.
+        s.flush();
+        fs::rename(dir.join("devices"), dir.join("gone")).unwrap();
+        let t = s.settle.note(&["devices"].into(), false);
+        assert!(s.settle.settle(&dir, t).is_err());
+        fs::rename(dir.join("gone"), dir.join("devices")).unwrap();
+        assert!(s.settle.want().dirs.contains("devices"));
+        s.update(|tx| tx.put(device("a", "3"))).unwrap();
+        assert!(s.settle.want().dirs.is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -668,6 +668,10 @@ impl App {
             return Response::error(503, "no_key", "the server has no key to sign with");
         };
         let (mut body, count, last) = self.store.event_log();
+        // Signed: these lines must not vanish with the power.
+        if let Err(e) = self.store.sync_log() {
+            return Response::error(500, "store", &e);
+        }
         let time = self.now();
         let end = json!({"export": {"count": count, "last": last, "time": time,
                                     "server_key": key.public_hex(),

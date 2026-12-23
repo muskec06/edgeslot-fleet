@@ -81,6 +81,11 @@ impl App {
         if last.is_empty() || *lock(&self.anchors.quiet) == last {
             return None;
         }
+        // Signed and sent: these lines must not vanish with the power.
+        if let Err(e) = self.store.sync_log() {
+            eprintln!("edgeslot-fleet: audit anchor: {e}");
+            return None;
+        }
         let time = self.now();
         let head = json!({"count": count, "last": last, "time": time,
                           "server_key": key.public_hex(),
