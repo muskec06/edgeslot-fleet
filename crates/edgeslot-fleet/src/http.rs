@@ -124,6 +124,19 @@ pub const MAX_PARKED: usize = 50_000;
 /// misbehaving device cannot take the others' places.
 pub const MAX_PARKED_PER_KEY: usize = 4;
 
+/// Whether the other end closed the connection (a waiting client sends
+/// nothing more, so there is nothing to read while it is there).
+fn hung_up(s: &TcpStream) -> bool {
+    if s.set_nonblocking(true).is_err() {
+        return true;
+    }
+    let gone = match s.peek(&mut [0; 1]) {
+        Ok(n) => n == 0,
+        Err(e) => e.kind() != std::io::ErrorKind::WouldBlock,
+    };
+    gone || s.set_nonblocking(false).is_err()
+}
+
 fn answer(p: Parked, woken: bool) {
     let mut s = p.stream;
     let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
@@ -179,6 +192,15 @@ impl Parker {
         if now != p.generation {
             drop(g);
             return answer(parked, true);
+        }
+        // A second connection of a device usually means the first one was
+        // cut (a proxy restarted): the dead one must not count, nor take
+        // one of the key's places until its deadline (faz-38/02).
+        if let Some(v) = g.waiting.get_mut(&p.key) {
+            let before = v.len();
+            v.retain(|x| !hung_up(&x.stream));
+            let gone = before - v.len();
+            g.count -= gone;
         }
         if g.count >= MAX_PARKED
             || g.waiting
@@ -584,6 +606,14 @@ fn ready(buf: &[u8]) -> Ready {
     }
 }
 
+/// A device's regular call that went well: not logged, because a large
+/// fleet makes hundreds a second (`/metrics` counts them).
+fn routine(path: &str, status: u16) -> bool {
+    status < 400
+        && path.starts_with("/api/v1/devices/")
+        && (path.ends_with("/heartbeat") || path.ends_with("/wait"))
+}
+
 /// Handles the whole request at the start of `c.buf` (or answers why it is
 /// none) and says whether the connection goes on.
 fn handle_one(c: &mut Conn, n: Option<usize>, handler: &Handler, quiet: bool) -> bool {
@@ -612,7 +642,7 @@ fn handle_one(c: &mut Conn, n: Option<usize>, handler: &Handler, quiet: bool) ->
         && !req
             .header("connection")
             .is_some_and(|v| v.eq_ignore_ascii_case("close"));
-    if !quiet {
+    if !quiet && !routine(&req.path, resp.status) {
         eprintln!(
             "{} {} {} {}us",
             req.method,
@@ -948,6 +978,48 @@ mod tests {
         for h in held {
             assert_eq!(h.join().unwrap(), "woken");
         }
+    }
+
+    /// A proxy that restarts cuts every waiting device off: the dead
+    /// connections neither count nor keep the device from waiting again.
+    #[test]
+    fn a_cut_off_wait_gives_its_place_to_the_next_one() {
+        let (addr, parker) = parking_server();
+        let parked = |want: usize| {
+            let end = Instant::now() + Duration::from_secs(1);
+            while parker.len() != want {
+                assert!(Instant::now() < end, "{} parked", parker.len());
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        for _ in 0..2 * MAX_PARKED_PER_KEY {
+            let mut s = TcpStream::connect(&addr).unwrap();
+            write!(s, "GET /wait/d1 HTTP/1.1\r\n\r\n").unwrap();
+            thread::sleep(Duration::from_millis(20));
+            parked(1);
+        }
+        // Two live ones stay side by side.
+        let two: Vec<_> = (0..2)
+            .map(|_| {
+                let a = addr.clone();
+                thread::spawn(move || get(&a, "/wait/d1"))
+            })
+            .collect();
+        parked(2);
+        parker.wake("d1");
+        for t in two {
+            assert_eq!(t.join().unwrap(), "woken");
+        }
+        assert!(parker.is_empty());
+    }
+
+    #[test]
+    fn regular_device_calls_are_logged_only_when_they_fail() {
+        assert!(routine("/api/v1/devices/d1/heartbeat", 200));
+        assert!(routine("/api/v1/devices/d1/wait", 200));
+        assert!(!routine("/api/v1/devices/d1/wait", 401));
+        assert!(!routine("/api/v1/devices/d1", 200));
+        assert!(!routine("/api/v1/session", 200));
     }
 
     #[test]

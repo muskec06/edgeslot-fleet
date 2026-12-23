@@ -11,6 +11,13 @@
 | [02-oci-anahtar-listesi](steps/faz-37/02-oci-anahtar-listesi.md) | tamam | (38b7d32) |
 | [03-faz37-kapisi](steps/faz-37/03-faz37-kapisi.md) | tamam | (48cf24a) |
 
+### faz-37/03-faz37-kapisi — tamam (48cf24a)
+- Kapı: scripts/gate_faz37.py 46/46 (ilk koşu 45/46) → results/2026-12-22-gate-faz37.json. x86_64 ve arm64 VM'de 21/21, `registry:2` ile anahtar devri 8/8
+- Kapının yakaladığı gerileme: yedekte en uzun nabız 54,3 ms (< 50). Aynı makinede dönüşümlü: Faz 36 sunucusu 42–49 ms, 36/04'ten sonraki 53–56 ms. Neden: dakikalık geçmiş örneği panel özetini tek kilitte çıkarıyordu, 36/04 ona anahtar sayımlarını ekledi. Düzeldi: `each_device` 256 cihazda bir kilidi bırakır (panel özeti de)
+- Ölçüm (x86, 10k + 10k): sakin en uzun 45–50 → 31–33 ms; yedekte 47,9 / 40,9 / 52,4 / 42,3 ms: bir tekrar hâlâ sınırın üstünde
+- Kalan neden: cihaz kaydı depo kilidi altında `fsync`'leniyor (tek tutuş 50,6 ms ölçüldü) → faz-38/03
+- Karar: D-233 (devam); yayın kullanıcıya yeniden soruldu
+
 ### faz-37/02-oci-anahtar-listesi — tamam (38b7d32)
 - Ne var (açık 0597ed9): `edgeslot repo keys oci://...`; ajan listeyi kayıt deposundan da okur. Yer `<ns>/edgeslot-index:keys` (adımdaki ayrı `edgeslot-keys` deposu değil, D-232); metin + imza tek manifest yazımıyla değişir
 - Sınandı (x86, gerçek ikililer, `registry:2`): `key_handover_check.py --oci` 8/8, HTTP yolu 8/8; crate testi `a_registry_namespace_carries_the_key_list` (eski liste, yerine konan indeks, kaldırılan liste reddedilir; listesiz depo bir şey değiştirmez) → edgeslot:results/2026-12-22-key-handover-oci.json

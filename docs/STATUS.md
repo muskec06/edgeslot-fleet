@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-38/02-tls-ardinda-yuk
-**Rapor sayacı:** 2/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-38/03-kilit-disinda-kayit
+**Rapor sayacı:** 3/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-22-faz-37-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı)
 
@@ -61,7 +61,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-armv7-debian-ilk-kullanici](steps/faz-38/00-armv7-debian-ilk-kullanici.md) | tamam | (d4b9f4f) |
 | [01-sertifika-suresi-uyarisi](steps/faz-38/01-sertifika-suresi-uyarisi.md) | tamam | (0a87540) |
-| [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | bekliyor |  |
+| [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | tamam | (bu commit) |
 | [03-kilit-disinda-kayit](steps/faz-38/03-kilit-disinda-kayit.md) | bekliyor |  |
 | [04-faz38-kapisi](steps/faz-38/04-faz38-kapisi.md) | bekliyor |  |
 
@@ -81,6 +81,14 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-38/02-tls-ardinda-yuk — tamam (bu commit)
+- Ölçüm (scripts/tls_load.py; Debian 12'nin nginx 1.22'si, belgedeki blok, her istekte yeni TLS el sıkışması; x86, 4 çekirdek, üretici aynı makinede; kart ölçülmedi) → results/2026-12-23-tls-load.json
+- Belgedeki ayar, 5000 bekleyen cihaz: hata 0, nabız p99 45–47 ms (vekilsiz 9), nginx bir çekirdeğin %27'si, 151 MB. 1000 cihaz: p99 8 ms (vekilsiz 1,5)
+- Debian varsayılanı: işçi başına 383 bekleyen cihaz (hesap ~380'di); dolunca nabızlar da reddedilir (5000 cihazda nabızların %99'u 502)
+- Reload: kimse kopmaz, bellek bir süre 283 MB. Restart: herkes bir kez kopar; benzetilen cihazlar (1 s sonra dener) 4 s'de döndü, gerçek ajan bir sonraki turunu bekler
+- Düzeltildi: kopan bekleme bağlantısı süresi dolana dek sayılıyor ve cihazın 4 yerinden birini tutuyordu (5000 cihaz 9493 görünüyordu); nginx erişim günlüğü günde 0,9 GB (1000) / 3,9 GB (5000) büyüyordu → belgede `access_log off`; sunucu başarılı nabız ve beklemeyi journal'a yazmaz
+- Açık/sorun: p99 farkının ne kadarı ölçüm düzeneğinden (cihaz tarafındaki ikinci nginx) geliyor, ayrılmadı
+
 ### faz-38/01-sertifika-suresi-uyarisi — tamam (0a87540)
 - Ne var: src/tls.rs: https `--public-url` varsa sunucu sertifikanın bitişini curl ile okur (günde bir; uyarı açıkken saatte, dolmuş ya da okunamıyorken dakikada bir). Yerleşik uyarılar `tls.expiring` (21 gün, 7 gün, bitiş; her aşama yeniden bildirir) ve `tls.unread` (bir gün okunamazsa); Alerts sayfasında tarih kutusu, `/info` `tls`, `/metrics` `tls_certificate_expiry_seconds` (D-234)
 - Sınandı: 4 birim testi; Debian 12 x86_64 VM'de 24/24: dolan sertifikada uyarı açıldı, yenilemeden 36 s sonra elle bir şey yapmadan kapandı (öykünülmüş) → results/2026-12-23-vm-first-user-watch.json. ARM VM'ler bu üç yeni kontrolle koşulmadı (38/04 kapısı koşar)
@@ -93,10 +101,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - `binfmt()` iki ARM türünü kaydeder, kök kurulunca kaydı siler; armhf kökünün ilk kurulumu bu kapta ~35 dk (sonra önbellekte)
 - Açık deponun test paketi (0597ed9) armv7 olarak qemu-arm altında: 47 test ikilisi, 260 test, 0 hata. Tek parça koşu 590 s'ye sığmadı, kalanı ayrı koşuldu (`live_update` tek başına 237 s)
 - Açık/sorun: BeagleBone çekirdeği Cortex-A8; `virt` onu sunmuyor, A7'de sınandı. BeagleBoard.org imajı ve kart denenmedi; kapı üç mimariyi birden koşmalı (38/04)
-
-### faz-37/03-faz37-kapisi — tamam (48cf24a)
-- Kapı: scripts/gate_faz37.py 46/46 (ilk koşu 45/46) → results/2026-12-22-gate-faz37.json. x86_64 ve arm64 VM'de 21/21, `registry:2` ile anahtar devri 8/8
-- Kapının yakaladığı gerileme: yedekte en uzun nabız 54,3 ms (< 50). Aynı makinede dönüşümlü: Faz 36 sunucusu 42–49 ms, 36/04'ten sonraki 53–56 ms. Neden: dakikalık geçmiş örneği panel özetini tek kilitte çıkarıyordu, 36/04 ona anahtar sayımlarını ekledi. Düzeldi: `each_device` 256 cihazda bir kilidi bırakır (panel özeti de)
-- Ölçüm (x86, 10k + 10k): sakin en uzun 45–50 → 31–33 ms; yedekte 47,9 / 40,9 / 52,4 / 42,3 ms: bir tekrar hâlâ sınırın üstünde
-- Kalan neden: cihaz kaydı depo kilidi altında `fsync`'leniyor (tek tutuş 50,6 ms ölçüldü) → faz-38/03
-- Karar: D-233 (devam); yayın kullanıcıya yeniden soruldu

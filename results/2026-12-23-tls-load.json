@@ -1,0 +1,736 @@
+{
+  "step": "faz-38/02-tls-ardinda-yuk",
+  "date": "2026-12-23",
+  "machine": {
+    "arch": "x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "mem_mb": 16087,
+    "kernel": "6.18.44-fc-v5705",
+    "note": "x86 cloud VM; load generator on the same machine; not a board"
+  },
+  "nginx": "nginx version: nginx/1.22.1",
+  "every_s": 30,
+  "measured_s": 45,
+  "board": "ölçülmedi",
+  "note": "runs from three passes of scripts/tls_load.py: the server closes dead waiting connections and the document turns nginx's access log off since; `earlier` holds the runs from before",
+  "runs": {
+    "direct-1000": {
+      "proxy": "none",
+      "devices": 1000,
+      "enroll_s": 1.99,
+      "heartbeats": 1501,
+      "errors": {},
+      "latency_ms": {
+        "max": 4.376,
+        "p50": 0.845,
+        "p90": 1.036,
+        "p99": 1.502
+      },
+      "wait_answers": 2964,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 3.84,
+        "disk_write_kb_per_s": 0.18,
+        "rss_end_kb": 11748,
+        "rss_idle_kb": 1992,
+        "rss_max_kb": 11748
+      },
+      "waiting": {
+        "min": 1000,
+        "max": 1000
+      }
+    },
+    "default-1000": {
+      "proxy": "nginx, Debian's defaults",
+      "devices": 1000,
+      "enroll_s": 2.26,
+      "heartbeats": 1501,
+      "errors": {},
+      "latency_ms": {
+        "max": 24.054,
+        "p50": 4.261,
+        "p90": 4.771,
+        "p99": 6.843
+      },
+      "wait_answers": 2985,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 3.87,
+        "disk_write_kb_per_s": 0.18,
+        "rss_end_kb": 11704,
+        "rss_idle_kb": 2444,
+        "rss_max_kb": 11704
+      },
+      "waiting": {
+        "min": 1000,
+        "max": 1000
+      },
+      "nginx_cpu_percent": 7.0,
+      "devices_side_cpu_percent": 10.3,
+      "nginx_pss_max_kb": 34289,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "devices_side_errors": 0
+    },
+    "documented-1000": {
+      "proxy": "nginx as in docs/FLEET.md",
+      "devices": 1000,
+      "enroll_s": 1.49,
+      "heartbeats": 1501,
+      "errors": {},
+      "latency_ms": {
+        "max": 11.49,
+        "p50": 4.448,
+        "p90": 5.089,
+        "p99": 8.222
+      },
+      "wait_answers": 3007,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 4.07,
+        "disk_write_kb_per_s": 0.09,
+        "rss_end_kb": 12040,
+        "rss_idle_kb": 2716,
+        "rss_max_kb": 12040
+      },
+      "waiting": {
+        "min": 984,
+        "max": 1000
+      },
+      "nginx_cpu_percent": 7.4,
+      "devices_side_cpu_percent": 11.0,
+      "nginx_pss_max_kb": 55102,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "nginx_access_log_bytes_per_s": 9924,
+      "devices_side_errors": 0
+    },
+    "direct-5000": {
+      "proxy": "none",
+      "devices": 5000,
+      "enroll_s": 9.22,
+      "heartbeats": 7501,
+      "errors": {},
+      "latency_ms": {
+        "max": 22.858,
+        "p50": 0.637,
+        "p90": 0.822,
+        "p99": 9.052
+      },
+      "wait_answers": 14822,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 16.33,
+        "disk_write_kb_per_s": 0.09,
+        "rss_end_kb": 45208,
+        "rss_idle_kb": 2264,
+        "rss_max_kb": 45208
+      },
+      "waiting": {
+        "min": 4914,
+        "max": 5000
+      }
+    },
+    "default-5000": {
+      "proxy": "nginx, Debian's defaults",
+      "devices": 5000,
+      "enroll_s": 10.19,
+      "heartbeats": 7501,
+      "errors": {
+        "502": 7422
+      },
+      "latency_ms": {
+        "max": 299.987,
+        "p50": 0.546,
+        "p90": 1.263,
+        "p99": 175.626
+      },
+      "wait_answers": 3238,
+      "wait_errors": 259486,
+      "server": {
+        "cpu_percent": 1.24,
+        "disk_write_kb_per_s": 21.93,
+        "rss_end_kb": 15732,
+        "rss_idle_kb": 2380,
+        "rss_max_kb": 15732
+      },
+      "waiting": {
+        "min": 1499,
+        "max": 1532
+      },
+      "nginx_cpu_percent": 11.8,
+      "devices_side_cpu_percent": 56.0,
+      "nginx_pss_max_kb": 54521,
+      "nginx_log": {
+        "worker_connections_not_enough": 269419,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "devices_side_errors": 0
+    },
+    "documented-5000": {
+      "proxy": "nginx as in docs/FLEET.md",
+      "devices": 5000,
+      "enroll_s": 7.18,
+      "heartbeats": 7505,
+      "errors": {},
+      "latency_ms": {
+        "max": 93.599,
+        "p50": 3.381,
+        "p90": 6.469,
+        "p99": 45.358
+      },
+      "wait_answers": 14848,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 16.42,
+        "disk_write_kb_per_s": 0.53,
+        "rss_end_kb": 45424,
+        "rss_idle_kb": 2600,
+        "rss_max_kb": 45424
+      },
+      "waiting": {
+        "min": 4999,
+        "max": 5000
+      },
+      "nginx_cpu_percent": 27.3,
+      "devices_side_cpu_percent": 41.1,
+      "nginx_pss_max_kb": 150958,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "nginx_access_log_bytes_per_s": 0,
+      "devices_side_errors": 0
+    },
+    "capacity-default-1-worker": {
+      "proxy": "nginx, Debian's defaults, 1 worker",
+      "devices": 1000,
+      "enroll_s": 2.36,
+      "heartbeats": 1501,
+      "errors": {
+        "502": 1438
+      },
+      "latency_ms": {
+        "max": 63.965,
+        "p50": 0.792,
+        "p90": 1.07,
+        "p99": 6.083
+      },
+      "wait_answers": 847,
+      "wait_errors": 46409,
+      "server": {
+        "cpu_percent": 0.62,
+        "disk_write_kb_per_s": 14.58,
+        "rss_end_kb": 6460,
+        "rss_idle_kb": 2444,
+        "rss_max_kb": 6460
+      },
+      "waiting": {
+        "min": 383,
+        "max": 383
+      },
+      "nginx_cpu_percent": 2.3,
+      "devices_side_cpu_percent": 12.8,
+      "nginx_pss_max_kb": 17688,
+      "nginx_log": {
+        "worker_connections_not_enough": 43683,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "devices_side_errors": 0
+    },
+    "reload-5000": {
+      "proxy": "nginx as in docs/FLEET.md",
+      "devices": 5000,
+      "waiting_before": 5000,
+      "waiting_after": [
+        [
+          0.4,
+          4994
+        ],
+        [
+          2.1,
+          5000
+        ],
+        [
+          3.6,
+          5000
+        ],
+        [
+          5.2,
+          5000
+        ],
+        [
+          6.8,
+          5001
+        ],
+        [
+          8.5,
+          4983
+        ],
+        [
+          10.1,
+          5003
+        ],
+        [
+          11.7,
+          5000
+        ],
+        [
+          13.2,
+          5001
+        ],
+        [
+          14.8,
+          5000
+        ],
+        [
+          18.5,
+          5001
+        ],
+        [
+          23.0,
+          5000
+        ],
+        [
+          27.5,
+          5000
+        ],
+        [
+          32.0,
+          5000
+        ],
+        [
+          36.5,
+          4977
+        ]
+      ],
+      "enroll_s": 11.4,
+      "heartbeats": 7501,
+      "errors": {},
+      "latency_ms": {
+        "max": 111.181,
+        "p50": 3.382,
+        "p90": 6.193,
+        "p99": 46.06
+      },
+      "wait_answers": 14897,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 15.64,
+        "disk_write_kb_per_s": 0.09,
+        "rss_end_kb": 45480,
+        "rss_idle_kb": 2604,
+        "rss_max_kb": 45480
+      },
+      "waiting": {
+        "min": 4960,
+        "max": 5003
+      },
+      "nginx_cpu_percent": 21.9,
+      "devices_side_cpu_percent": 42.2,
+      "nginx_pss_max_kb": 282895,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "nginx_access_log_bytes_per_s": 0,
+      "devices_side_errors": 0,
+      "event": "reload",
+      "back_98_percent_s": 0.8
+    },
+    "restart-5000": {
+      "proxy": "nginx as in docs/FLEET.md",
+      "devices": 5000,
+      "waiting_before": 5000,
+      "waiting_after": [
+        [
+          0.3,
+          0
+        ],
+        [
+          2.1,
+          3099
+        ],
+        [
+          3.6,
+          4884
+        ],
+        [
+          5.1,
+          5000
+        ],
+        [
+          6.6,
+          5000
+        ],
+        [
+          8.1,
+          5000
+        ],
+        [
+          9.5,
+          5000
+        ],
+        [
+          10.9,
+          5001
+        ],
+        [
+          12.3,
+          5000
+        ],
+        [
+          13.7,
+          5000
+        ],
+        [
+          15.1,
+          5000
+        ],
+        [
+          19.5,
+          5000
+        ],
+        [
+          23.8,
+          5000
+        ],
+        [
+          28.7,
+          4809
+        ],
+        [
+          33.1,
+          5000
+        ]
+      ],
+      "enroll_s": 9.72,
+      "heartbeats": 7501,
+      "errors": {
+        "502": 5
+      },
+      "latency_ms": {
+        "max": 1877.721,
+        "p50": 3.09,
+        "p90": 6.935,
+        "p99": 705.625
+      },
+      "wait_answers": 12330,
+      "wait_errors": 5000,
+      "server": {
+        "cpu_percent": 15.0,
+        "disk_write_kb_per_s": 0.09,
+        "rss_end_kb": 45884,
+        "rss_idle_kb": 2848,
+        "rss_max_kb": 45884
+      },
+      "waiting": {
+        "min": 0,
+        "max": 5003
+      },
+      "nginx_pss_max_kb": 163221,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "nginx_access_log_bytes_per_s": 44638,
+      "devices_side_errors": 0,
+      "event": "restart",
+      "back_98_percent_s": 4.0
+    }
+  },
+  "earlier": {
+    "documented-5000": {
+      "proxy": "nginx as in docs/FLEET.md",
+      "devices": 5000,
+      "enroll_s": 7.24,
+      "heartbeats": 7501,
+      "errors": {},
+      "latency_ms": {
+        "max": 102.371,
+        "p50": 3.383,
+        "p90": 6.395,
+        "p99": 47.237
+      },
+      "wait_answers": 14941,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 16.06,
+        "disk_write_kb_per_s": 0.09,
+        "rss_end_kb": 45172,
+        "rss_idle_kb": 2360,
+        "rss_max_kb": 45172
+      },
+      "waiting": {
+        "min": 4961,
+        "max": 5000
+      },
+      "nginx_cpu_percent": 27.0,
+      "devices_side_cpu_percent": 41.2,
+      "nginx_pss_max_kb": 151180,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "devices_side_errors": 0
+    },
+    "reload-5000": {
+      "proxy": "nginx as in docs/FLEET.md",
+      "devices": 5000,
+      "waiting_before": 5000,
+      "waiting_after": [
+        [
+          0.3,
+          5000
+        ],
+        [
+          1.4,
+          5000
+        ],
+        [
+          2.5,
+          5000
+        ],
+        [
+          3.5,
+          5000
+        ],
+        [
+          4.6,
+          5000
+        ],
+        [
+          5.7,
+          5000
+        ],
+        [
+          6.7,
+          5000
+        ],
+        [
+          7.8,
+          5000
+        ],
+        [
+          8.9,
+          5000
+        ],
+        [
+          10.0,
+          5000
+        ],
+        [
+          11.0,
+          5000
+        ],
+        [
+          12.1,
+          5000
+        ],
+        [
+          13.2,
+          5000
+        ],
+        [
+          14.2,
+          5000
+        ],
+        [
+          16.1,
+          5000
+        ],
+        [
+          20.2,
+          5000
+        ],
+        [
+          24.3,
+          5000
+        ],
+        [
+          28.3,
+          5000
+        ],
+        [
+          32.4,
+          5000
+        ],
+        [
+          36.5,
+          5000
+        ]
+      ],
+      "enroll_s": 9.6,
+      "heartbeats": 7501,
+      "errors": {},
+      "latency_ms": {
+        "max": 128.001,
+        "p50": 3.541,
+        "p90": 8.304,
+        "p99": 49.597
+      },
+      "wait_answers": 14992,
+      "wait_errors": 0,
+      "server": {
+        "cpu_percent": 18.22,
+        "disk_write_kb_per_s": 0.09,
+        "rss_end_kb": 45212,
+        "rss_idle_kb": 2364,
+        "rss_max_kb": 45212
+      },
+      "waiting": {
+        "min": 4915,
+        "max": 5000
+      },
+      "nginx_cpu_percent": 23.0,
+      "devices_side_cpu_percent": 42.8,
+      "nginx_pss_max_kb": 275232,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "devices_side_errors": 0,
+      "event": "reload",
+      "back_98_percent_s": 0.6
+    },
+    "restart-5000": {
+      "proxy": "nginx as in docs/FLEET.md",
+      "devices": 5000,
+      "waiting_before": 5000,
+      "waiting_after": [
+        [
+          0.3,
+          4916
+        ],
+        [
+          1.4,
+          5503
+        ],
+        [
+          2.6,
+          8580
+        ],
+        [
+          3.6,
+          9407
+        ],
+        [
+          4.7,
+          9239
+        ],
+        [
+          5.8,
+          9070
+        ],
+        [
+          6.9,
+          8818
+        ],
+        [
+          7.9,
+          8650
+        ],
+        [
+          9.0,
+          8482
+        ],
+        [
+          10.1,
+          8313
+        ],
+        [
+          11.1,
+          8145
+        ],
+        [
+          12.2,
+          7976
+        ],
+        [
+          13.3,
+          7808
+        ],
+        [
+          14.3,
+          7639
+        ],
+        [
+          16.1,
+          7302
+        ],
+        [
+          20.2,
+          5878
+        ],
+        [
+          24.3,
+          5168
+        ],
+        [
+          28.4,
+          3822
+        ],
+        [
+          32.5,
+          5000
+        ],
+        [
+          36.6,
+          5000
+        ]
+      ],
+      "enroll_s": 10.79,
+      "heartbeats": 7501,
+      "errors": {
+        "502": 5
+      },
+      "latency_ms": {
+        "max": 2045.027,
+        "p50": 3.223,
+        "p90": 13.091,
+        "p99": 1273.54
+      },
+      "wait_answers": 12291,
+      "wait_errors": 5000,
+      "server": {
+        "cpu_percent": 17.02,
+        "disk_write_kb_per_s": 0.09,
+        "rss_end_kb": 46580,
+        "rss_idle_kb": 2444,
+        "rss_max_kb": 47592
+      },
+      "waiting": {
+        "min": 3395,
+        "max": 9493
+      },
+      "nginx_pss_max_kb": 165816,
+      "nginx_log": {
+        "worker_connections_not_enough": 0,
+        "too_many_open_files": 0,
+        "other_errors": 0
+      },
+      "devices_side_errors": 0,
+      "event": "restart",
+      "back_98_percent_s": 0.5,
+      "why": "back_98_percent_s and waiting_after counted dead connections, up to 9493 for 5000 devices"
+    }
+  },
+  "access_log_bytes_per_s_before_it_was_turned_off": {
+    "documented-1000": 9924,
+    "documented-5000 (restart run)": 44638
+  }
+}

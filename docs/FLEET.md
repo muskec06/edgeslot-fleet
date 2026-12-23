@@ -131,6 +131,7 @@ server {
     server_name $NAME;
     ssl_certificate /etc/nginx/tls/fleet.crt;
     ssl_certificate_key /etc/nginx/tls/fleet.key;
+    access_log off;
     location / {
         proxy_pass http://127.0.0.1:8640;
         proxy_http_version 1.1;
@@ -149,8 +150,18 @@ sudo systemctl reload-or-restart nginx
 ```
 
 The `sed` raises Debian's limit of 768 connections per worker: every
-device holds one waiting request, which is two connections in nginx, so
-the default stops near 380 devices per CPU core. The two `X-Forwarded`
+device holds one waiting request, which is two connections in nginx. With
+the default, 383 devices could wait per worker (one a CPU core), and past
+that nginx refused heartbeats too, so most of the fleet showed as offline.
+As written above, 5000 devices ran without an error on 4 cores: nginx took
+27 % of one core and 150 MB (280 MB for a moment after a reload), the
+heartbeat's p99 was 45 to 47 ms instead of 9 ms without a proxy. A reload cuts
+nobody off; a restart cuts every waiting device off once
+(`scripts/tls_load.py`, `results/2026-12-23-tls-load.json`; x86, a
+heartbeat every 30 s, the load generator on the same machine; not a
+board). `access_log off` because every wait is a line: 0.9 GB a day with
+1000 devices, 3.9 GB with 5000; nginx's error log stays, and the server
+itself logs a device's heartbeats and waits only when they fail. The two `X-Forwarded`
 headers make the session cookie `Secure` and count failed logins per
 client instead of per proxy.
 
