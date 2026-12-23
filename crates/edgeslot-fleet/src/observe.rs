@@ -270,6 +270,14 @@ impl App {
             "Audit anchor deliveries given up after every attempt, since the start.",
             self.anchors.failed.load(Ordering::Relaxed),
         );
+        if self.tls_url().is_some() {
+            gauge(
+                &mut o,
+                "tls_certificate_expiry_seconds",
+                "When the certificate of the public address ends (Unix time; 0: not read yet).",
+                self.tls.end(),
+            );
+        }
         head(
             &mut o,
             "pending_approvals",

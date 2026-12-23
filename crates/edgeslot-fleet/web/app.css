@@ -246,6 +246,7 @@ button, input, select { font: inherit; color: inherit; }
 .chart-legend .c1 { background: var(--series-1); }
 .chart-legend .c2 { background: var(--series-2); }
 .empty { padding: 36px 0; text-align: center; color: var(--text-secondary); }
+.empty svg { width: 16px; height: 16px; vertical-align: -3px; }
 
 .tip {
   position: fixed; z-index: 50; pointer-events: none; opacity: 0;

@@ -11,6 +11,12 @@
 | [02-oci-anahtar-listesi](steps/faz-37/02-oci-anahtar-listesi.md) | tamam | (38b7d32) |
 | [03-faz37-kapisi](steps/faz-37/03-faz37-kapisi.md) | tamam | (48cf24a) |
 
+### faz-37/02-oci-anahtar-listesi — tamam (38b7d32)
+- Ne var (açık 0597ed9): `edgeslot repo keys oci://...`; ajan listeyi kayıt deposundan da okur. Yer `<ns>/edgeslot-index:keys` (adımdaki ayrı `edgeslot-keys` deposu değil, D-232); metin + imza tek manifest yazımıyla değişir
+- Sınandı (x86, gerçek ikililer, `registry:2`): `key_handover_check.py --oci` 8/8, HTTP yolu 8/8; crate testi `a_registry_namespace_carries_the_key_list` (eski liste, yerine konan indeks, kaldırılan liste reddedilir; listesiz depo bir şey değiştirmez) → edgeslot:results/2026-12-22-key-handover-oci.json
+- `--oci` koşusu check.sh'ta değil (docker ister); crate testi check.sh'ta
+- Açık/sorun: eski ajanlar kayıt deposundaki listeyi sessizce yok sayar, devirden önce güncellenmeli (edgeslot:docs/REPO.md); GHCR/Docker Hub/Harbor'da denenmedi; check'in armv7 test aşaması bu kapta atlandı (qemu-arm kaydı yok)
+
 ### faz-37/01-tls-onunde-sunucu — tamam (9bb48cd)
 - Ne var: docs/FLEET.md "TLS in front of the server": özel CA, 90 günlük sertifika, nginx vekili, cihazda CA, yenileme; dört yeni `vm-check` bloğu (fleet-ca, fleet-cert, fleet-tls, fleet-device-ca). vm_first_user.py filo bölümünü artık `https://fleet.example` ile koşar
 - Sınandı (Debian 12 VM, x86_64 + arm64, 21/21): bilinmeyen CA reddedilir, http → https, çerez `Secure`, 8640 dışarı kapalı, ajan düz http uyarısı vermez; süresi dolan sertifikada edgeslotd ve ajan çalışır, yenilemeden sonra cihaz kendiliğinden döner (`--every 30` ile 7–10 s; varsayılan 300 s'de en çok bir tur)

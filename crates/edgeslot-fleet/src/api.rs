@@ -71,6 +71,7 @@ pub struct App {
     pub alerts: crate::alerts::Alerts,
     /// Signed log heads sent outward (faz-27/04).
     pub anchors: crate::anchor::Anchors,
+    pub tls: crate::tls::Tls,
     /// Live plugin log watches (memory only).
     pub logs: crate::logs::Logs,
     /// Per-device metrics from heartbeats (memory only).
@@ -214,6 +215,7 @@ impl App {
             require_approval: std::sync::atomic::AtomicBool::new(false),
             alerts: Default::default(),
             anchors: Default::default(),
+            tls: Default::default(),
             logs: Default::default(),
             metrics: Default::default(),
             dist: None,
@@ -466,6 +468,7 @@ impl App {
                 v["recovery_left"] = json!(own.as_ref().map_or(0, |u| u.recovery.len()));
                 v["require_2fa"] =
                     json!(self.require_2fa.load(std::sync::atomic::Ordering::Relaxed));
+                v["tls"] = self.tls_view();
                 v["audit_anchor"] = self.anchors.view(caller.role >= Role::Admin);
                 Response::json(200, &v)
             }

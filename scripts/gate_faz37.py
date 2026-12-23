@@ -27,7 +27,7 @@ import gate_faz36 as g36  # noqa: E402
 
 # The number of checks in the path, so that one dropped from
 # vm_first_user.py does not pass unnoticed.
-PATH_CHECKS = 21
+PATH_CHECKS = 24
 
 
 def check_first_user_both():

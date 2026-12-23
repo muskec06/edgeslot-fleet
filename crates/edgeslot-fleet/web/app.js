@@ -3058,6 +3058,11 @@ const ALERT_KIND = {
   "approval.pending": ["Waiting for approval", "shield"],
   "sites.report": ["Monthly site report", "clock"],
 };
+// Opened by the server itself: no rule of this kind can be added.
+const BUILTIN_ALERT = {
+  "tls.expiring": ["Certificate ends", "shield"],
+  "tls.unread": ["Certificate not read", "shield"],
+};
 function ruleWhen(r) {
   const m = r.minutes;
   const after = m ? ` for ${m} min` : "";
@@ -3077,6 +3082,22 @@ const targetsHtml = (ts) =>
     ? ts.map((t) => `<span class="chip" title="${h(t)}">${h(t.replace(/^https?:\/\//, "").split(/[/?]/)[0])}</span>`).join("")
     : `<span class="muted">panel only</span>`;
 
+// The certificate of the public address (faz-38/01): when it ends.
+function tlsBox(info) {
+  const el = $("#al-tls");
+  const t = info.tls;
+  if (!el || !t) return;
+  const left = (t.expires || 0) - nowS();
+  const end = new Date((t.expires || 0) * 1000).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  const pill = !t.expires
+    ? `<span class="pill">not read yet</span>`
+    : t.stage === 3
+      ? `<span class="pill bad">expired</span> ${end}`
+      : `<span class="pill ${["good", "warn", "bad"][t.stage]}">${Math.ceil(left / 86400)} days left</span> until ${end}`;
+  el.innerHTML = `<section class="card mt audit-box"><div class="card-b">${icon("shield")}<div><b>Server certificate</b><div class="k">${pill} · <span class="mono">${h(info.public_url)}</span>${t.read ? ` · read ${ago(t.read)}` : ""}</div>
+    ${t.error ? `<div class="bad-ink">Could not be read: ${h(t.error)}</div>` : ""}</div></div></section>`;
+}
+
 function alertsView() {
   return {
     mount(el) {
@@ -3084,6 +3105,7 @@ function alertsView() {
       el.innerHTML = `
         <div class="hero"><div><h1>Alerts</h1><p>Rules watch the fleet and post to a webhook (Slack, Teams or your own) when something goes wrong and again when it is fixed. An alert resolves after its condition has been gone for 2 minutes, so a flapping device pages once.</p></div></div>
         <div class="grid g-4" id="al-tiles"></div>
+        <div id="al-tls"></div>
         <section class="card mt"><div class="card-h"><h2>Open</h2><span class="right muted" id="al-n"></span></div><div class="card-b" id="al-open"></div></section>
         <section class="card mt table-wrap"><div class="card-h"><h2>Rules</h2></div>
           <table><thead><tr><th>Rule</th><th>Alerts when</th><th>Devices</th><th>Notifies</th><th class="right">Open</th><th></th></tr></thead><tbody id="al-rules"></tbody></table></section>
@@ -3126,7 +3148,8 @@ function alertsView() {
       });
     },
     async update() {
-      const a = await api("GET", "/alerts");
+      const [a, info] = await Promise.all([api("GET", "/alerts"), api("GET", "/info")]);
+      tlsBox(info);
       const rules = Object.fromEntries(a.rules.map((r) => [r.id, r]));
       const day = nowS() - 86400;
       const tiles = [
@@ -3141,11 +3164,11 @@ function alertsView() {
       $("#al-n").textContent = a.open.length ? `${a.open.length} open` : "";
       const row = (x, open) => {
         const r = rules[x.rule];
-        const [, ic] = ALERT_KIND[x.kind] || ["", "bell"];
+        const [label, ic] = ALERT_KIND[x.kind] || BUILTIN_ALERT[x.kind] || [x.kind, "bell"];
         const dev = x.device ? `<a class="mono" href="#/devices/${h(x.device)}">${h(x.device_name || nameOf(x.device))}</a> · ` : "";
         const when = open ? `open ${dur(nowS() - x.opened)}` : `lasted ${dur(x.closed - x.opened)} · resolved ${ago(x.closed)}`;
         return `<div class="ev alert-row${open ? " is-open" : ""}"><div class="ev-ic ${open ? "bad" : "good"}">${icon(open ? ic : "check")}</div>
-          <div class="ev-msg"><div>${h(x.message)}</div><div class="k">${dev}${h(r ? r.name : x.kind)} · ${when}${x.acked_by ? ` · <span class="pill">silenced by ${h(x.acked_by)}</span>` : ""}${x.clear_since && open ? ' · <span class="pill good">recovering</span>' : ""}</div></div>
+          <div class="ev-msg"><div>${h(x.message)}</div><div class="k">${dev}${h(r ? r.name : label)} · ${when}${x.acked_by ? ` · <span class="pill">silenced by ${h(x.acked_by)}</span>` : ""}${x.clear_since && open ? ' · <span class="pill good">recovering</span>' : ""}</div></div>
           <div class="ev-time">${open && !x.acked_by ? `<button class="btn ghost" data-ack="${h(x.id)}" title="Stop notifying until it resolves">${icon("pause")}Silence</button>` : `<span title="${stamp(x.opened)}">${ago(x.opened)}</span>`}</div></div>`;
       };
       $("#al-open").innerHTML = a.open.length ? `<div class="timeline">${a.open.map((x) => row(x, true)).join("")}</div>` : `<div class="empty">${icon("check")} Nothing is wrong right now.</div>`;

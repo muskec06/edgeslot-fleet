@@ -174,16 +174,38 @@ running, and each device comes back on its own at its next round (`--every`,
 300 s by default). Repeat the certificate block
 well before the 90 days end, then `sudo systemctl reload nginx`; the
 devices need nothing, because they trust the CA and not the certificate.
+The server warns in time ("Watching the certificate" below);
 `openssl x509 -enddate -noout -in /etc/nginx/tls/fleet.crt` prints the
-end; put that date in a calendar or a monitor. With certbot, point the two
+end by hand. With certbot, point the two
 `ssl_certificate` lines at `/etc/letsencrypt/live/<name>/` and reload nginx
 from its deploy hook (certbot is not tried here: it needs the internet).
 The device clock matters as well: a board without a battery clock must
 have the time (NTP) before https works.
 
+**Watching the certificate** (faz-38/01). With an https `--public-url`
+the server reads the certificate at that address once a day (every hour
+while an alert is open, every minute once it has expired or cannot be
+read) with the system's `curl`, whoever issued it. A built-in alert
+(`tls.expiring`, no rule needed) opens 21 days before the end, is raised
+again 7 days before and at the end, even when it was silenced, and closes
+when a renewed certificate is served. A certificate made for a shorter
+life warns later: in its last quarter and its last twelfth, so one that
+is renewed at a third of its life (certbot, Caddy) never opens it unless
+the renewal fails. It goes to the webhooks of every enabled rule without a
+label selector (monthly reports aside); with none, it shows on the Alerts
+page only. The page also shows the date, `/api/v1/info` has it as `tls`
+(`expires`, `stage` 0 to 3, `read`, `error`) and `/metrics` as
+`edgeslot_fleet_tls_certificate_expiry_seconds`.
+
+The server must reach its own public name for this. When that fails for
+a day, a second alert says so (`tls.unread`). Where the name does not
+resolve on the server's machine or the router does not lead back in, a
+line in `/etc/hosts` is enough: `127.0.0.1 fleet.example`.
+
 These blocks run in the VM of scripts/vm_first_user.py (faz-37/01): a
 device installs and enrolls over https, refuses the server while its
-certificate is expired, and reports again after the renewal.
+certificate is expired, and reports again after the renewal; the server's
+alert opens and closes with it.
 
 ### Upgrading
 
@@ -625,6 +647,7 @@ Metrics, all prefixed `edgeslot_fleet_`:
 | `alerts_open`, `webhooks_queued` | open alerts; notifications waiting to be sent |
 | `pending_approvals{kind="rollout"\|"config"\|"bulk"}` | proposals waiting for an admin (faz-28/03) |
 | `audit_anchor_last_time_seconds`, `audit_anchor_failed` | the last signed head taken (0: none since the start); deliveries given up (faz-28/04) |
+| `tls_certificate_expiry_seconds` | when the certificate at an https `--public-url` ends (Unix time, 0: not read yet; absent without one; faz-38/01) |
 | `resident_memory_bytes` | the server's RSS |
 | `last_backup_time_seconds` | the last `admin backup --url` (Unix time, 0: none on record) |
 | `start_time_seconds`, `info{version}` | when it started; its version |

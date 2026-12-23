@@ -317,6 +317,10 @@ fn resolved_message(a: &Alert, now: u64) -> String {
             "{}: the staged rollout runs again or was replaced (alert open {open})",
             a.subject
         ),
+        "tls.expiring" => format!(
+            "{}: a renewed certificate is served (alert open {open})",
+            a.subject
+        ),
         _ => format!("{}: resolved (alert open {open})", a.subject),
     }
 }
@@ -598,6 +602,7 @@ impl App {
                     a.closed == 0
                         && a.rule != crate::anchor::BUILTIN_RULE
                         && a.rule != crate::tokens::EXPIRY_RULE
+                        && !(a.rule == crate::tls::BUILTIN_RULE && self.tls_url().is_some())
                         && !rules.iter().any(|r| r.id == a.rule)
                 })
                 .cloned()
@@ -614,7 +619,7 @@ impl App {
         }
     }
 
-    fn enqueue(&self, rule: &AlertRule, a: &Alert, state: &str, now: u64) {
+    pub(crate) fn enqueue(&self, rule: &AlertRule, a: &Alert, state: &str, now: u64) {
         let mark = if state == "open" {
             "FIRING"
         } else {

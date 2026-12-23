@@ -313,6 +313,13 @@ fn run(args: &[String]) -> Result<(), String> {
                     }
                 });
             }
+            // The certificate in front of the server (faz-38/01): curl may
+            // take its time.
+            let tls = Arc::clone(&app);
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                tls.tls_tick();
+            });
             let ticker = Arc::clone(&app);
             std::thread::spawn(move || loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));

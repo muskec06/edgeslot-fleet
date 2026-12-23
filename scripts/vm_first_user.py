@@ -147,14 +147,26 @@ expire() {
         -days 0 -extfile fleet.ext -out /etc/nginx/tls/fleet.crt) >/dev/null 2>&1
 }
 renew() { set -- $(block fleet-cert 300); return "$1"; }
-swap expire; sleep 3; curl -sS @FLEET@/healthz >/gate/expired.log 2>&1; code=$?
+# The server's own watch of it (faz-38/01): restarted, because it reads a good
+# certificate once a day; an expired one every minute, so the renewal needs nothing.
+direct() { curl -fsS -H "Authorization: Bearer $admin" "http://127.0.0.1:8640$1"; }
+stage() { direct /api/v1/info | sed -n 's/.*"tls":{[^}]*"stage":\([0-9]\).*/\1/p'; }
+firing() { direct /metrics | sed -n 's/^edgeslot_fleet_alerts_open //p'; }
+i=0; while [ -z "$(stage)" ] && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
+end=$(direct /metrics | sed -n 's/^edgeslot_fleet_tls_certificate_expiry_seconds //p')
+say "watch stage=$(stage) alerts=$(firing) days=$(( (${end:-0} - $(date +%s)) / 86400 ))"
+swap expire; systemctl restart edgeslot-fleet; sleep 3; curl -sS @FLEET@/healthz >/gate/expired.log 2>&1; code=$?
 systemctl restart edgeslot-agent; sleep 20
 say "expired every=$(grep -o -- '--every [0-9]*' /etc/systemd/system/edgeslot-agent.service | cut -d' ' -f2) curl=$code named=$(grep -q 'expired' /gate/expired.log && echo yes || echo no) edgeslotd=$(systemctl is-active edgeslotd) agent=$(systemctl is-active edgeslot-agent) quiet_s=$(( $(date +%s) - $(seen) ))"
+i=0; while [ "$(firing)" != 1 ] && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
+say "alarm stage=$(stage) alerts=$(firing) kind=$(direct /api/v1/alerts | grep -o '"kind":"tls.expiring"' | head -1 | cut -d'"' -f4)"
 swap renew && changed=yes || changed=no
 t=$(date +%s); t0=$(ms)
 i=0; while [ "$(seen)" -lt "$t" ] 2>/dev/null && [ $i -lt 180 ]; do sleep 1; i=$((i + 1)); done
 s=$(seen)
 say "renew rc=$rc changed=$changed reported=$([ "${s:-0}" -ge "$t" ] && echo yes || echo no) back_ms=$(( $(ms) - t0 ))"
+i=0; while [ "$(firing)" != 0 ] && [ $i -lt 120 ]; do sleep 1; i=$((i + 1)); done
+say "calm stage=$(stage) alerts=$(firing) after_ms=$(( $(ms) - t0 ))"
 journalctl -u edgeslot-agent --no-pager > /gate/agent.log; log /gate/agent.log
 say "DONE"
 systemctl poweroff
@@ -376,9 +388,14 @@ def main():
         and g("expired", "every") == "30" and int(g("expired", "quiet_s", 0)) >= 20,
         "renewed_certificate_device_reports": g("renew", "rc") == "0" and g("renew", "changed") == "yes"
         and g("renew", "reported") == "yes",
+        "good_certificate_watched_quietly": g("watch", "stage") == "0" and g("watch", "alerts") == "0"
+        and g("watch", "days") in ("89", "90"),
+        "expired_certificate_opens_an_alert": g("alarm", "stage") == "3" and g("alarm", "alerts") == "1"
+        and g("alarm", "kind") == "tls.expiring",
+        "renewal_closes_the_alert": g("calm", "stage") == "0" and g("calm", "alerts") == "0",
         "done": "DONE" in at,
     }
-    res = {"step": "faz-38/00-armv7-debian-ilk-kullanici" if a.arch == "armv7" else "faz-37/01-tls-onunde-sunucu",
+    res = {"step": "faz-38/01-sertifika-suresi-uyarisi",
            "distro": "Debian 12 (systemd), user `edge` with sudo, no internet in the VM",
            "arch": a.arch,
            "machine": f"{arch['qemu'][0]} TCG (emulated, no KVM) on an x86_64 container; board: ölçülmedi",
