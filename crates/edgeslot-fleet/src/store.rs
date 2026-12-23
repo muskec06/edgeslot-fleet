@@ -383,11 +383,18 @@ fn rotate(dir: &Path) -> std::io::Result<u64> {
     Ok(gone)
 }
 
-/// Non-empty lines in a file (0 when it is missing).
+/// Non-empty lines in a file (0 when it is missing). Read in small parts:
+/// a rotation counts an 8 MB log on whichever thread wrote the last event,
+/// and the allocator keeps that much for each of them (faz-39/03).
 fn lines_in(p: &Path) -> u64 {
-    fs::read(p)
-        .map(|b| b.split(|c| *c == b'\n').filter(|l| !l.is_empty()).count() as u64)
-        .unwrap_or(0)
+    let Ok(f) = File::open(p) else { return 0 };
+    let mut r = BufReader::with_capacity(1 << 16, f);
+    let (mut n, mut line) = (0, Vec::new());
+    while r.read_until(b'\n', &mut line).unwrap_or(0) > 0 {
+        n += u64::from(line != b"\n");
+        line.clear();
+    }
+    n
 }
 
 pub struct Store {
@@ -997,14 +1004,7 @@ impl Store {
     pub fn events_where(&self, needles: &[&str], keep: impl Fn(&Event) -> bool) -> Vec<Event> {
         let files: Vec<(File, u64)> = {
             let _g = self.data.lock().unwrap_or_else(|p| p.into_inner());
-            event_files(&self.dir)
-                .iter()
-                .filter_map(|p| {
-                    let f = File::open(p).ok()?;
-                    let len = f.metadata().ok()?.len();
-                    Some((f, len))
-                })
-                .collect()
+            self.open_events()
         };
         let mut out = Vec::new();
         for (f, len) in files {
@@ -1026,22 +1026,43 @@ impl Store {
     }
 
     /// The event log as written, every kept file oldest first, and its
-    /// line count and last line's SHA-256 (faz-26/04). Under the lock: no
-    /// line is written or file rotated meanwhile.
+    /// line count and last line's SHA-256 (faz-26/04). Like
+    /// [`Store::events_where`], the files are opened under the lock and read
+    /// after it: 40 MB would keep every heartbeat waiting (faz-39/03).
     pub fn event_log(&self) -> (Vec<u8>, u64, String) {
-        let d = self.data.lock().unwrap_or_else(|p| p.into_inner());
-        let mut out = Vec::new();
-        for f in event_files(&self.dir) {
-            if let Ok(b) = fs::read(&f) {
-                out.extend_from_slice(&b);
-                if !out.ends_with(b"\n") && !out.is_empty() {
-                    out.push(b'\n');
-                }
+        let (files, waiting, last) = {
+            let d = self.data.lock().unwrap_or_else(|p| p.into_inner());
+            (
+                self.open_events(),
+                d.unwritten.iter().map(String::as_str).collect::<String>(),
+                d.last_event.clone(),
+            )
+        };
+        let size: u64 = files.iter().map(|(_, len)| len + 1).sum();
+        // Room for the export's signed line too: one allocation.
+        let mut out = Vec::with_capacity(size as usize + waiting.len() + 1024);
+        for (f, len) in files {
+            let _ = f.take(len).read_to_end(&mut out);
+            if !out.ends_with(b"\n") && !out.is_empty() {
+                out.push(b'\n');
             }
         }
-        out.extend(d.unwritten.iter().flat_map(|l| l.bytes()));
+        out.extend_from_slice(waiting.as_bytes());
         let count = out.split(|b| *b == b'\n').filter(|l| !l.is_empty()).count() as u64;
-        (out, count, d.last_event.clone())
+        (out, count, last)
+    }
+
+    /// The event files and their lengths now; call it under the lock. A
+    /// rotation renames a file, an open handle keeps it.
+    fn open_events(&self) -> Vec<(File, u64)> {
+        event_files(&self.dir)
+            .iter()
+            .filter_map(|p| {
+                let f = File::open(p).ok()?;
+                let len = f.metadata().ok()?.len();
+                Some((f, len))
+            })
+            .collect()
     }
 
     /// The log's line count and last line's SHA-256, without reading it
@@ -1906,6 +1927,19 @@ mod tests {
         s.flush();
         assert_eq!(s.backlog(), (0, 1));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lines_are_counted_without_the_empty_ones() {
+        let d = tmp("lines");
+        fs::create_dir_all(&d).unwrap();
+        let f = d.join("x");
+        assert_eq!(lines_in(&f), 0);
+        for (text, n) in [("", 0), ("\n\n", 0), ("a\n\nb\n", 2), ("a\nb", 2)] {
+            fs::write(&f, text).unwrap();
+            assert_eq!(lines_in(&f), n, "{text:?}");
+        }
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

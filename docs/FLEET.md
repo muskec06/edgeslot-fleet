@@ -474,6 +474,12 @@ certificate's does; the Alerts page, `/api/v1/info` (`disk`) and
 the heartbeat; its page shows it, no alert watches it.
 `scripts/disk_full.py` tests both sides on small real disks.
 
+What the server keeps in memory is bounded and full after a day of samples
+a device: `scripts/long_run.py` (faz-39/03) runs a fleet of 1000 on a clock
+30 times as fast, a server whose clock jumps through two years of months,
+and a real device beside them, and fails when memory, open files or threads
+still grow after that.
+
 Every event line carries `prev`, the SHA-256 of the line before it
 (faz-26/04). `GET /api/v1/events/export` (admin; the Activity page's
 "Signed log") gives the whole log as written and a last line

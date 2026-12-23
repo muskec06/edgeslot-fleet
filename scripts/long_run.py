@@ -4,21 +4,22 @@
 Three parts side by side, real release binaries (copied first, so a build
 meanwhile does not matter):
 
-  fleet     a server on a clock 15 times as fast (libfaketime) with 1000
-            devices, each heard every 30 s of that clock, 300 of them waiting
+  fleet     a server on a clock 30 times as fast (libfaketime) with 1000
+            devices, each heard every 60 s of that clock, 300 of them waiting
             at the server, a panel polling, and an operator who every second
             labels a device, enrolls and deletes one, makes and deletes a
             token, signs in, and now and then labels all, writes a
             configuration, rolls a plugin out, restarts it everywhere, exports
             the event log and takes a backup. The server keeps a day of
-            samples a device, so its memory is full after 1.6 hours: that is
+            samples a device, so its memory is full after 48 minutes: within
             the warm-up.
   device    edgeslotd and the agent with a server of their own, on the real
             clock: two plugins killed at random, a third updated by rollouts,
             its configuration changed
-  calendar  a server whose clock jumps 6 hours every 10 s: months end (frozen
+  calendar  a server whose clock jumps 6 hours a second: months end (frozen
             site reports), every device goes offline and comes back, alerts
-            open and close
+            open and close; its history (2880 samples, one a jump) and the
+            400 days kept are full after 48 minutes too
 
 Every --sample seconds: RSS, open files and threads of the servers, edgeslotd
 and the agent, and the size of their folders. After --warmup the slope (least
@@ -26,11 +27,13 @@ squares) and the growth from the first to the last tenth decide.
 
 x86 numbers only; board: not measured (there: edgeslot scripts/board_run.sh soak).
 
-python3 scripts/long_run.py --seconds 12600 --out results/<date>-long-run.json
+python3 scripts/long_run.py --out results/<date>-long-run.json
 python3 scripts/long_run.py --seconds 240 --warmup 60 --sample 5     # the gate
-Needs libfaketime (apt) for the calendar part.
+Needs libfaketime (apt).
 """
 import argparse
+import ctypes
+import fcntl
 import glob
 import json
 import os
@@ -38,6 +41,8 @@ import platform
 import random
 import shutil
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -220,6 +225,17 @@ def sample(pid, folder):
             "zombies": sum(1 for c in children(pid) if ") Z " in open(f"/proc/{c}/stat").read()) if children(pid) else 0}
 
 
+def own_network():
+    """A network namespace with a loopback of its own (root): the counter
+    below is then this run's, not every program's on the machine."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.unshare(0x40000000) != 0:  # CLONE_NEWNET
+        return False
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        fcntl.ioctl(s, 0x8914, struct.pack("16sH14x", b"lo", 0x1 | 0x40))  # SIOCSIFFLAGS: up, running
+    return True
+
+
 def dropped():
     """Connections the kernel dropped because an accept queue was full."""
     a, b = [ln.split() for ln in open("/proc/net/netstat") if ln.startswith("TcpExt:")]
@@ -254,12 +270,14 @@ def verdict(series, warmup):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--seconds", type=int, default=12600)
-    p.add_argument("--warmup", type=int, default=6600)
+    p.add_argument("--seconds", type=int, default=5400)
+    p.add_argument("--warmup", type=int, default=3300)
     p.add_argument("--sample", type=int, default=60)
     p.add_argument("--devices", type=int, default=1000)
-    p.add_argument("--fast", type=int, default=15, help="the fleet's clock")
-    p.add_argument("--jump", type=int, default=6 * 3600, help="s; the calendar's clock, every 10 s")
+    p.add_argument("--fast", type=int, default=30, help="the fleet's clock")
+    p.add_argument("--jump", type=int, default=6 * 3600, help="s; the calendar's clock, every --jump-every s")
+    p.add_argument("--jump-every", type=int, default=1)
+    p.add_argument("--only", choices=("calendar",))
     p.add_argument("--growth", type=float, default=5.0, help="percent of RSS after the warm-up")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--no-build", action="store_true")
@@ -272,6 +290,7 @@ def main():
     fake = glob.glob("/usr/lib/*/faketime/libfaketimeMT.so.1")
     if not fake:
         raise SystemExit("long_run: apt-get install libfaketime")
+    own_net = own_network()
     w = tempfile.mkdtemp(prefix="es-long-")
     os.chmod(w, 0o755)
     b = os.path.join(w, "bin")
@@ -303,40 +322,45 @@ def main():
         fast = {**clock("fast", 0), "FAKETIME_CACHE_DURATION": "1"}
         jumping = {**clock("jumping", 0), "FAKETIME_NO_CACHE": "1"}
         packages = ["--repo", repo, "--trust", trust, "--repo-every", "30", "--history-every", "60"]
-        s = Server(w, "fleet", fleet, packages, fast)
-        procs.append(s.p)
-        own = Server(w, "own", fleet, packages)
-        procs.append(own.p)
         cal = Server(w, "calendar", fleet, ["--history-every", "60"], jumping)
         procs.append(cal.p)
-        enroll = s.call("token", "POST", "/api/v1/enroll-tokens", {"name": "tmp"})[1]["token"]
-        real = own.call("token", "POST", "/api/v1/enroll-tokens", {"name": "real", "labels": {"site": "a"}})[1]["token"]
-
-        dev = os.path.join(w, "device")
-        os.makedirs(os.path.join(dev, "slots"))
-        os.chmod(dev, 0o755)
-        daemon = subprocess.Popen([es, "run", os.path.join(dev, "slots"), "--state-dir", os.path.join(dev, "state")],
-                                  stdout=subprocess.DEVNULL, stderr=open(os.path.join(w, "edgeslotd.log"), "a"))
-        agent = subprocess.Popen([tool, "agent", "--every", "3", "--want", "meter,noisy,quiet",
-                                  "--device", "real-1", "--fleet", own.url, "--enroll-token", real, "--repo", repo, "--trust", trust,
-                                  "--cache", os.path.join(dev, "cache"), "--root", os.path.join(dev, "slots"),
-                                  "--device-key", os.path.join(dev, "key", "device.key")],
-                                 stdout=subprocess.DEVNULL, stderr=open(os.path.join(w, "agent.log"), "a"))
-        procs += [daemon, agent]
-
+        servers, loads = {"calendar": cal}, {}
+        watch = {"calendar server": (cal.p.pid, cal.data)}
         cal.call("alert rule", "POST", "/api/v1/alert-rules", {"name": "off", "kind": "device.offline", "minutes": 0, "targets": []})
 
         left = int(a.seconds)
-        loads = {"fleet": load(fl, s, a.devices, 2, left, 1, waiters=min(300, a.devices), says=30, env=fast),
-                 "calendar": load(fl, cal, 100, 2, left, 2, waiters=20, env=jumping)}
-        procs += loads.values()
-        for t in (threading.Thread(target=operator, args=(s, stop, random.Random(a.seed + 1), enroll), daemon=True),
-                  threading.Thread(target=updater, args=(own, stop, random.Random(a.seed + 3)), daemon=True),
-                  threading.Thread(target=killer, args=(daemon, stop, random.Random(a.seed + 2), kills), daemon=True)):
-            t.start()
-            threads.append(t)
-        watch = {"fleet server": (s.p.pid, s.data), "device server": (own.p.pid, own.data), "calendar server": (cal.p.pid, cal.data),
-                 "edgeslotd": (daemon.pid, os.path.join(dev, "state")), "agent": (agent.pid, os.path.join(dev, "cache"))}
+        loads["calendar"] = load(fl, cal, 100, 2, left, 2, waiters=20, env=jumping)
+        procs.append(loads["calendar"])
+        if not a.only:
+            s = Server(w, "fleet", fleet, packages, fast)
+            procs.append(s.p)
+            own = Server(w, "own", fleet, packages)
+            procs.append(own.p)
+            servers.update(fleet=s, own=own)
+            enroll = s.call("token", "POST", "/api/v1/enroll-tokens", {"name": "tmp"})[1]["token"]
+            real = own.call("token", "POST", "/api/v1/enroll-tokens", {"name": "real", "labels": {"site": "a"}})[1]["token"]
+
+            dev = os.path.join(w, "device")
+            os.makedirs(os.path.join(dev, "slots"))
+            os.chmod(dev, 0o755)
+            daemon = subprocess.Popen([es, "run", os.path.join(dev, "slots"), "--state-dir", os.path.join(dev, "state")],
+                                      stdout=subprocess.DEVNULL, stderr=open(os.path.join(w, "edgeslotd.log"), "a"))
+            agent = subprocess.Popen([tool, "agent", "--every", "3", "--want", "meter,noisy,quiet",
+                                      "--device", "real-1", "--fleet", own.url, "--enroll-token", real, "--repo", repo, "--trust", trust,
+                                      "--cache", os.path.join(dev, "cache"), "--root", os.path.join(dev, "slots"),
+                                      "--device-key", os.path.join(dev, "key", "device.key")],
+                                     stdout=subprocess.DEVNULL, stderr=open(os.path.join(w, "agent.log"), "a"))
+            procs += [daemon, agent]
+            loads["fleet"] = load(fl, s, a.devices, 2, left, 1, waiters=min(300, a.devices), says=2 * a.fast, env=fast)
+            procs.append(loads["fleet"])
+            threads += [threading.Thread(target=operator, args=(s, stop, random.Random(a.seed + 1), enroll), daemon=True),
+                        threading.Thread(target=updater, args=(own, stop, random.Random(a.seed + 3)), daemon=True),
+                        threading.Thread(target=killer, args=(daemon, stop, random.Random(a.seed + 2), kills), daemon=True)]
+            for t in threads:
+                t.start()
+            watch.update({"fleet server": (s.p.pid, s.data), "device server": (own.p.pid, own.data),
+                          "edgeslotd": (daemon.pid, os.path.join(dev, "state")),
+                          "agent": (agent.pid, os.path.join(dev, "cache"))})
         t0, before = time.monotonic(), dropped()
         next_sample, next_jump = a.sample, 60 if a.seconds > 600 else 20
         second = 0
@@ -345,7 +369,7 @@ def main():
                 second = int(now)
                 clock("fast", second * (a.fast - 1))
             if now >= next_jump:
-                next_jump += 10
+                next_jump += a.jump_every
                 jumps += 1
                 clock("jumping", jumps * a.jump)
             if now >= next_sample:
@@ -378,7 +402,7 @@ def main():
         reports = sorted(x[:-5] for x in os.listdir(os.path.join(cal.data, "reports")) if x.endswith(".json")) \
             if os.path.isdir(os.path.join(cal.data, "reports")) else []
         verify = {}
-        for name, x in (("fleet", s), ("own", own), ("calendar", cal)):
+        for name, x in servers.items():
             text = x.call("export", "GET", "/api/v1/events/export")[1]
             path = os.path.join(w, name + "-export.jsonl")
             with open(path, "wb") as f:
@@ -386,14 +410,16 @@ def main():
             v = subprocess.run([tool, "verify-events", path], capture_output=True, text=True)
             verify[name] = {"ok": v.returncode == 0, "said": (v.stdout + v.stderr).strip()[-160:]}
         logs = {n: open(os.path.join(w, n + ".log"), errors="replace").read().splitlines() for n in
-                ("fleet", "own", "calendar", "edgeslotd", "agent")}
+                (*servers, *(() if a.only else ("edgeslotd", "agent")))}
         rotated = {n: sorted(os.path.basename(x) for x in glob.glob(os.path.join(d, "events*.jsonl")))
-                   for n, d in (("fleet", s.data), ("own", own.data), ("calendar", cal.data))}
-        installed = sum("installed meter" in x for x in logs["agent"])
-        try:
-            state = json.load(open(os.path.join(dev, "slots", "meter", "run.json")))
-        except OSError as e:
-            state = {"state": str(e)}
+                   for n, d in ((n, x.data) for n, x in servers.items())}
+        installed, state = 0, {}
+        if not a.only:
+            installed = sum("installed meter" in x for x in logs["agent"])
+            try:
+                state = json.load(open(os.path.join(dev, "slots", "meter", "run.json")))
+            except OSError as e:
+                state = {"state": str(e)}
     finally:
         stop.set()
         for x in reversed(procs):
@@ -408,9 +434,10 @@ def main():
             shutil.rmtree(w, ignore_errors=True)
     grew = verdict(series, a.warmup)
     checks = {"every process lived": not errors, "both event logs verify": all(v["ok"] for v in verify.values()),
-              "the operators' requests were answered": not s.bad and not own.bad, "months were frozen": bool(reports) or jumps * a.jump < 40 * 86400,
-              "the device was updated": installed >= 1, "plugins were killed": kills[0] > 0,
+              "the operators' requests were answered": not any(x.bad for x in servers.values()), "months were frozen": bool(reports) or jumps * a.jump < 40 * 86400,
               "no connection was dropped": drops == 0}
+    if not a.only:
+        checks.update({"the device was updated": installed >= 1, "plugins were killed": kills[0] > 0})
     for who, o in grew.items():
         first, last = o["rss_kb"]["first"], o["rss_kb"]["last"]
         checks[f"{who}: memory does not grow"] = last - first <= max(first * a.growth / 100, 1024)
@@ -423,10 +450,10 @@ def main():
             k = n + ": " + "".join("#" if c.isdigit() else c for c in x)[:110]
             seen[k] = seen.get(k, 0) + 1
     res = {"step": "faz-39/03-uzun-kosu", "machine": f"{platform.machine()} container", "board": "not measured",
-           "seconds": a.seconds, "warmup_s": a.warmup, "devices": a.devices, "fleet_hours": round(a.seconds * a.fast / 3600, 1), "calendar_days": round(jumps * a.jump / 86400, 1),
+           "parts": a.only or "all", "seconds": a.seconds, "jump_every_s": a.jump_every, "warmup_s": a.warmup, "devices": a.devices, "fleet_hours": round(a.seconds * a.fast / 3600, 1), "calendar_days": round(jumps * a.jump / 86400, 1),
            "months_frozen": reports, "plugins_killed": kills[0], "updates": installed, "meter": state.get("state"),
-           "passed": all(checks.values()), "checks": checks, "after_warmup": grew, "heartbeats": beats, "operator": s.done, "updater": own.done,
-           "refused": {**s.bad, **own.bad}, "event_logs": verify, "rotated": rotated, "errors": errors, "connections_dropped": drops,
+           "passed": all(checks.values()), "checks": checks, "after_warmup": grew, "heartbeats": beats, "done": {n: x.done for n, x in servers.items()},
+           "refused": {k: v for x in servers.values() for k, v in x.bad.items()}, "event_logs": verify, "rotated": rotated, "errors": errors, "own_network": own_net, "connections_dropped": drops,
            "said": dict(sorted(seen.items(), key=lambda x: -x[1])[:25]),
            "every_tenth_sample": {k: v[::max(1, len(v) // 20)] for k, v in series.items()}}
     text = json.dumps(res, indent=1)
