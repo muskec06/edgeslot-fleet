@@ -60,7 +60,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00-armv7-debian-ilk-kullanici](steps/faz-38/00-armv7-debian-ilk-kullanici.md) | tamam | (d4b9f4f) |
-| [01-sertifika-suresi-uyarisi](steps/faz-38/01-sertifika-suresi-uyarisi.md) | tamam | (bu commit) |
+| [01-sertifika-suresi-uyarisi](steps/faz-38/01-sertifika-suresi-uyarisi.md) | tamam | (0a87540) |
 | [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | bekliyor |  |
 | [03-kilit-disinda-kayit](steps/faz-38/03-kilit-disinda-kayit.md) | bekliyor |  |
 | [04-faz38-kapisi](steps/faz-38/04-faz38-kapisi.md) | bekliyor |  |
@@ -81,7 +81,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-38/01-sertifika-suresi-uyarisi — tamam (bu commit)
+### faz-38/01-sertifika-suresi-uyarisi — tamam (0a87540)
 - Ne var: src/tls.rs: https `--public-url` varsa sunucu sertifikanın bitişini curl ile okur (günde bir; uyarı açıkken saatte, dolmuş ya da okunamıyorken dakikada bir). Yerleşik uyarılar `tls.expiring` (21 gün, 7 gün, bitiş; her aşama yeniden bildirir) ve `tls.unread` (bir gün okunamazsa); Alerts sayfasında tarih kutusu, `/info` `tls`, `/metrics` `tls_certificate_expiry_seconds` (D-234)
 - Sınandı: 4 birim testi; Debian 12 x86_64 VM'de 24/24: dolan sertifikada uyarı açıldı, yenilemeden 36 s sonra elle bir şey yapmadan kapandı (öykünülmüş) → results/2026-12-23-vm-first-user-watch.json. ARM VM'ler bu üç yeni kontrolle koşulmadı (38/04 kapısı koşar)
 - Yan düzeltme: Alerts sayfasında açık uyarı yokken onay simgesi kartı kaplıyordu
