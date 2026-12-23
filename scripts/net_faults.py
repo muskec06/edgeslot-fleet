@@ -168,6 +168,7 @@ class Lab:
             p.kill()
             p.wait()
         self.web.shutdown()
+        self.s.kill()
 
 
 class Device:
@@ -361,7 +362,6 @@ def server_clock(a, w, check, env, fake):
         check("clock: ... and update", ok, f"{t} s")
     finally:
         lab.close()
-        lab.s.kill()
 
 
 def herd_part(a, w, check, out):
