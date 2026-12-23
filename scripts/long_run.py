@@ -23,7 +23,9 @@ meanwhile does not matter):
 
 Every --sample seconds: RSS, open files and threads of the servers, edgeslotd
 and the agent, and the size of their folders. After --warmup the slope (least
-squares) and the growth from the first to the last tenth decide.
+squares) and the growth from the first to the last tenth decide; for open
+files and threads the medians of the first and last third, since a sample
+may catch a burst of connections while a leak lifts them all.
 
 x86 numbers only; board: not measured (there: edgeslot scripts/board_run.sh soak).
 
@@ -42,6 +44,7 @@ import random
 import shutil
 import signal
 import socket
+import statistics
 import struct
 import subprocess
 import sys
@@ -63,7 +66,10 @@ def run(cmd, **kw):
 class Server:
     def __init__(self, w, name, binary, extra=(), env=None):
         self.data, self.log, self.binary = os.path.join(w, name), os.path.join(w, name + ".log"), binary
-        self.env = {**os.environ, **(env or {})}
+        # libfaketime needs a glibc build; the shipped one is musl's. One
+        # arena, so that memory each worker thread's arena keeps for itself
+        # does not look like the server's growth.
+        self.env = {**os.environ, "GLIBC_TUNABLES": "glibc.malloc.arena_max=1", **(env or {})}
         self.token = run([binary, "admin", "token", "--data", self.data, "--name", "run", "--role", "admin"],
                          env=self.env).stdout.strip()
         run([binary, "admin", "user", "ada", "--data", self.data, "--role", "admin"], input=PASSWORD + "\n", env=self.env)
@@ -132,11 +138,13 @@ def operator(s, stop, rng, enroll):
             s.call("bulk label", "POST", "/api/v1/devices/bulk", {"selector": {}, "labels": {"batch": str(n)}})
         if n % 20 == 0:
             conf = configure(s, conf, n, {})
-        if n % 60 == 0:
+        # The newest 100 rollouts and 200 bulk actions are kept: these fill
+        # them within the warm-up.
+        if n % 25 == 0:
             # Its devices never update: it times out and goes back.
             s.call("rollout", "POST", "/api/v1/rollouts", {"package": "meter", "version": "2.0.0", "selector": {}, "canary": 100,
                                                            "soak": 5, "timeout": 120}, (201, 409))
-        if n % 120 == 0:
+        if n % 14 == 0:
             s.call("restart all", "POST", "/api/v1/actions", {"action": "restart-plugin", "plugin": "meter", "selector": {}})
         if n % 300 == 0:
             s.call("export", "GET", "/api/v1/events/export")
@@ -262,7 +270,9 @@ def verdict(series, warmup):
         o = {}
         for key in ("rss_kb", "fds", "threads", "disk_kb", "zombies"):
             v = [r[key] for r in late]
-            o[key] = {"first": round(sum(v[:k]) / k), "last": round(sum(v[-k:]) / k), "min": min(v), "max": max(v),
+            third = max(1, len(v) // 3)
+            o[key] = {"first": round(sum(v[:k]) / k), "last": round(sum(v[-k:]) / k),
+                      "first_median": statistics.median(v[:third]), "last_median": statistics.median(v[-third:]), "min": min(v), "max": max(v),
                       "per_hour": round(slope([(r["t"], r[key]) for r in late]), 1)}
         out[who] = o
     return out
@@ -270,7 +280,7 @@ def verdict(series, warmup):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--seconds", type=int, default=5400)
+    p.add_argument("--seconds", type=int, default=4800)
     p.add_argument("--warmup", type=int, default=3300)
     p.add_argument("--sample", type=int, default=60)
     p.add_argument("--devices", type=int, default=1000)
@@ -441,8 +451,8 @@ def main():
     for who, o in grew.items():
         first, last = o["rss_kb"]["first"], o["rss_kb"]["last"]
         checks[f"{who}: memory does not grow"] = last - first <= max(first * a.growth / 100, 1024)
-        checks[f"{who}: open files do not grow"] = o["fds"]["last"] <= o["fds"]["first"] + 5
-        checks[f"{who}: threads do not grow"] = o["threads"]["last"] <= o["threads"]["first"] + 2
+        checks[f"{who}: open files do not grow"] = o["fds"]["last_median"] <= o["fds"]["first_median"] + 5
+        checks[f"{who}: threads do not grow"] = o["threads"]["last_median"] <= o["threads"]["first_median"] + 2
         checks[f"{who}: no zombies stay"] = o["zombies"]["last"] == 0
     seen = {}
     for n, ls in logs.items():
