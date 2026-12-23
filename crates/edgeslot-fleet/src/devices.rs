@@ -15,6 +15,28 @@ pub const CLOCK_WINDOW: u64 = 300;
 /// The longest a device's `wait` request is held (below common reverse
 /// proxy read timeouts of 60 s).
 pub const WAIT_MAX: u64 = 25;
+
+/// How long a `wait` of device `id` asked for `secs` at `now_ms` is held:
+/// until the device's own moment in every [`WAIT_MAX`] seconds, from its
+/// id. Devices that came together (a server or proxy restarted) would else
+/// come back together every 25 s, each with a TLS handshake (faz-38/04:
+/// 5000 devices behind nginx, heartbeat p99 290-430 ms). A device that
+/// waits again at once is then held the full time. Short waits, the end
+/// of an agent's round, are kept as asked.
+fn hold(id: &str, secs: u64, now_ms: u64) -> std::time::Duration {
+    use std::hash::{Hash, Hasher};
+    let (ms, turn) = (secs * 1000, WAIT_MAX * 1000);
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    let left = turn - (now_ms + h.finish() % turn) % turn;
+    // About to come: not worth an answer and a new connection.
+    let held = if secs < 10 || left < 1000 {
+        ms
+    } else {
+        left.min(ms)
+    };
+    std::time::Duration::from_millis(held)
+}
 /// A device is offline after this many missed heartbeats ...
 pub const MISSED_BEATS: u64 = 3;
 /// ... counted with at least this interval.
@@ -707,11 +729,14 @@ impl App {
             return woken;
         }
         let mut r = Response::json(200, &json!({"wake": false}));
+        let wall_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
         r.park = Some(Box::new(crate::http::Park {
             parker: self.parker.clone(),
             key: id.to_string(),
             generation,
-            deadline: std::time::Instant::now() + std::time::Duration::from_secs(secs),
+            deadline: std::time::Instant::now() + hold(id, secs, wall_ms),
             woken: Box::new(woken),
         }));
         r
@@ -1728,6 +1753,26 @@ mod tests {
             });
             let copy = t.app.days_copy();
             assert!(t.app.store.read(|d| d.dev_days == copy));
+        }
+    }
+
+    #[test]
+    fn long_waits_of_devices_that_came_together_end_spread_out() {
+        let t0 = 1_766_000_000_123;
+        let ms = |i: u64, secs, now| hold(&format!("dev-{i}"), secs, now).as_millis() as u64;
+        assert_eq!((ms(1, 1, t0), ms(1, 9, t0)), (1000, 9000));
+        let first: Vec<u64> = (0..5000).map(|i| ms(i, WAIT_MAX, t0)).collect();
+        assert!(first.iter().all(|x| (1000..=25_000).contains(x)));
+        // 200 a second on average.
+        for s in 1..24 {
+            let n = first.iter().filter(|x| **x / 1000 == s).count();
+            assert!((130..=270).contains(&n), "{n} end in second {s}");
+        }
+        for (i, x) in first.iter().enumerate() {
+            // Back 50 ms later: held for (nearly) the whole time.
+            let next = ms(i as u64, WAIT_MAX, t0 + x + 50);
+            assert!((23_000..=25_000).contains(&next), "{i}: {x} then {next}");
+            assert!(ms(i as u64, 12, t0) <= 12_000);
         }
     }
 

@@ -154,10 +154,10 @@ device holds one waiting request, which is two connections in nginx. With
 the default, 383 devices could wait per worker (one a CPU core), and past
 that nginx refused heartbeats too, so most of the fleet showed as offline.
 As written above, 5000 devices ran without an error on 4 cores: nginx took
-27 % of one core and 150 MB (280 MB for a moment after a reload), the
-heartbeat's p99 was 45 to 47 ms instead of 9 ms without a proxy. A reload cuts
+about 30 % of one core and 155 MB (280 MB for a moment after a reload), the
+heartbeat's p99 was 51 to 55 ms instead of 9 ms without a proxy. A reload cuts
 nobody off; a restart cuts every waiting device off once
-(`scripts/tls_load.py`, `results/2026-12-23-tls-load.json`; x86, a
+(`scripts/tls_load.py`, `results/2026-12-23-tls-load.json`, `results/2026-12-23-wait-turns.json`; x86, a
 heartbeat every 30 s, the load generator on the same machine; not a
 board). `access_log off` because every wait is a line: 0.9 GB a day with
 1000 devices, 3.9 GB with 5000; nginx's error log stays, and the server
@@ -1106,6 +1106,11 @@ configuration changed), else `{"wake":false}`. Woken, the agent runs a
 round at once (at most one every 2 s); an agent that installed something
 reports it at once too. So a restart asked in the panel reaches a device
 with a 300 s heartbeat in about a second (0.55 s on x86 with edgeslotd).
+A long wait ends at the device's own moment within every 25 s, taken from
+its id, so devices that came back together (a server or proxy restarted) do
+not all reconnect in the same second: with 5000 of them behind nginx that
+made the heartbeat's p99 290 to 430 ms, against 51 to 55 ms spread out
+(`results/2026-12-23-wait-turns.json`, x86).
 A waiting connection holds no worker thread, only a socket (at most 4
 per device: one more is answered at once): give the
 server enough file descriptors (`LimitNOFILE=65536` in

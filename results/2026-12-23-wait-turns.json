@@ -1,0 +1,208 @@
+{
+  "step": "faz-38/04-faz38-kapisi",
+  "date": "2026-12-23",
+  "machine": {
+    "arch": "x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "mem_mb": 16087,
+    "kernel": "6.18.44-fc-v5705",
+    "note": "x86 cloud VM; load generator on the same machine; not a board"
+  },
+  "command": "scripts/tls_load.py --only documented-5000",
+  "board": "not measured",
+  "record_under_the_lock": {
+    "commit": "c5177df",
+    "runs": [
+      {
+        "latency_ms": {
+          "max": 107.877,
+          "p50": 3.264,
+          "p90": 5.032,
+          "p99": 40.076
+        },
+        "errors": {},
+        "waiting": {
+          "min": 4996,
+          "max": 5000
+        },
+        "wait_answers": 15019,
+        "nginx_cpu_percent": 25.7,
+        "nginx_pss_max_kb": 152128
+      },
+      {
+        "latency_ms": {
+          "max": 115.704,
+          "p50": 3.419,
+          "p90": 5.653,
+          "p99": 41.714
+        },
+        "errors": {},
+        "waiting": {
+          "min": 4915,
+          "max": 5000
+        },
+        "wait_answers": 15094,
+        "nginx_cpu_percent": 26.4,
+        "nginx_pss_max_kb": 153747
+      }
+    ],
+    "note": "a heartbeat's own record woke the device's wait, which happened to spread the waits"
+  },
+  "record_after_the_lock": {
+    "commit": "4fedcb7",
+    "runs": [
+      {
+        "latency_ms": {
+          "max": 767.929,
+          "p50": 3.44,
+          "p90": 4.297,
+          "p99": 432.204
+        },
+        "errors": {},
+        "waiting": {
+          "min": 3462,
+          "max": 5000
+        },
+        "wait_answers": 14019,
+        "nginx_cpu_percent": 23.1,
+        "nginx_pss_max_kb": 160984
+      },
+      {
+        "latency_ms": {
+          "max": 1403.025,
+          "p50": 3.385,
+          "p90": 4.185,
+          "p99": 290.97
+        },
+        "errors": {},
+        "waiting": {
+          "min": 3526,
+          "max": 5000
+        },
+        "wait_answers": 12475,
+        "nginx_cpu_percent": 22.9,
+        "nginx_pss_max_kb": 174328
+      }
+    ],
+    "note": "all waits end 25 s after they began, together; a third run, in the gate's first try: p99 227.984"
+  },
+  "random_60_to_100_percent": {
+    "runs": [
+      {
+        "latency_ms": {
+          "max": 145.725,
+          "p50": 3.654,
+          "p90": 17.524,
+          "p99": 84.973
+        },
+        "errors": {},
+        "waiting": {
+          "min": 5000,
+          "max": 5000
+        },
+        "wait_answers": 16100,
+        "nginx_cpu_percent": 30.9,
+        "nginx_pss_max_kb": 152497
+      },
+      {
+        "latency_ms": {
+          "max": 129.207,
+          "p50": 3.543,
+          "p90": 12.499,
+          "p99": 74.848
+        },
+        "errors": {},
+        "waiting": {
+          "min": 4777,
+          "max": 5000
+        },
+        "wait_answers": 16180,
+        "nginx_cpu_percent": 29.5,
+        "nginx_pss_max_kb": 154849
+      },
+      {
+        "latency_ms": {
+          "max": 128.385,
+          "p50": 3.737,
+          "p90": 19.453,
+          "p99": 86.955
+        },
+        "errors": {},
+        "waiting": {
+          "min": 4929,
+          "max": 5000
+        },
+        "wait_answers": 16405,
+        "nginx_cpu_percent": 32.3,
+        "nginx_pss_max_kb": 150663
+      }
+    ],
+    "note": "tried, not kept"
+  },
+  "own_moment_per_device": {
+    "runs": [
+      {
+        "latency_ms": {
+          "max": 80.824,
+          "p50": 3.669,
+          "p90": 11.324,
+          "p99": 50.729
+        },
+        "errors": {},
+        "waiting": {
+          "min": 4888,
+          "max": 5000
+        },
+        "wait_answers": 15112,
+        "nginx_cpu_percent": 29.9,
+        "nginx_pss_max_kb": 149771
+      },
+      {
+        "latency_ms": {
+          "max": 81.293,
+          "p50": 3.56,
+          "p90": 10.305,
+          "p99": 51.32
+        },
+        "errors": {},
+        "waiting": {
+          "min": 5000,
+          "max": 5000
+        },
+        "wait_answers": 14947,
+        "nginx_cpu_percent": 29.0,
+        "nginx_pss_max_kb": 155503
+      },
+      {
+        "latency_ms": {
+          "max": 79.736,
+          "p50": 3.827,
+          "p90": 12.513,
+          "p99": 54.565
+        },
+        "errors": {},
+        "waiting": {
+          "min": 5000,
+          "max": 5000
+        },
+        "wait_answers": 15263,
+        "nginx_cpu_percent": 31.2,
+        "nginx_pss_max_kb": 156911
+      }
+    ],
+    "note": "kept"
+  },
+  "own_moment_restart_5000": {
+    "latency_ms": {
+      "max": 1932.922,
+      "p50": 3.63,
+      "p90": 26.401,
+      "p99": 853.099
+    },
+    "errors": {
+      "502": 6
+    },
+    "back_98_percent_s": 3.5
+  }
+}
