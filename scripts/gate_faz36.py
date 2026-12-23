@@ -3,9 +3,9 @@
 user's path from the docs on a fresh machine, a release key handover; and
 the phase 35 gate's checks again. x86_64 container (D-049: no board).
 
-  version          both repositories at 0.1.0 (Cargo, CHANGELOG "prepared,
-                   not yet released"), the server pins the public commit it
-                   is built from, no v* tag in either repository (D-227), the
+  version          both repositories at 0.1.0 (Cargo, a dated CHANGELOG
+                   section), the server pins the public commit it is built
+                   from, the v0.1.0 tag in both repositories (D-244), the
                    release notes draft names install.sh in the release folder
   first_user       scripts/vm_first_user.py: the marked doc blocks in a
                    Debian 12 VM (qemu TCG, emulated timings; faz-36/01);
@@ -79,8 +79,8 @@ def check_version():
     notes = open(os.path.join(ROOT, "docs", "release-notes-0.1.0.md")).read()
     r["notes_install_from_release"] = '"$RELEASE/install.sh"' in notes
     ok = (r["public_version"] == r["fleet_version"] == "0.1.0"
-          and all(h and h.startswith("0.1.0") and "not yet released" in h for h in heads.values())
-          and all(t["rc"] == 0 and not t["v_tags"] for t in tags.values())
+          and all(h and re.fullmatch(r"0\.1\.0 — \d{4}-\d\d-\d\d", h) for h in heads.values())
+          and all(t["rc"] == 0 and "v0.1.0" in t["v_tags"] for t in tags.values())
           and r["notes_install_from_release"])
     return bool(ok), r
 

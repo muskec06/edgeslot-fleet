@@ -1,6 +1,4 @@
-<!-- Taslak (faz-36/00): açık deponun GitHub Release sayfası için. Yayın yalnız
-kullanıcı "Release yap" derse (D-215, D-226); o adımda edgeslot:CHANGELOG.md
-başlığı yayın tarihine çekilir ve aşağıdaki <...> yerleri doldurulur. -->
+<!-- Yayın sayfasının metni. 2026-12-23'te imzalı dosyalar kullanıcıya verildi; GitHub Release'i (ve onunla v0.1.0 etiketini) kullanıcı açar: oturumun erişimi 403. Hedef commit edgeslot 3f60c68. -->
 
 # Edgeslot 0.1.0
 
@@ -25,7 +23,7 @@ start time on a board are not measured.
   `install.sh --fleet` to join a fleet server.
 - C and Python SDKs; Modbus reader, MQTT bridge and a Modbus simulator.
 
-The full list is in [CHANGELOG.md](CHANGELOG.md).
+The full list is in [CHANGELOG.md](https://github.com/muskec06/edgeslot/blob/v0.1.0/CHANGELOG.md).
 
 ## Install
 
@@ -39,16 +37,12 @@ curl -fsSLO "$RELEASE/edgeslot-release.pub"
 sudo sh install.sh --from "$RELEASE" --key edgeslot-release.pub --with-examples
 ```
 
-<!-- faz-36/01: bu satırlar README'deki "vm-check install" bloğu; temiz
-Debian 12 VM'de çalıştırıldı (vm_first_user.py). install.sh artık sürüm
-klasöründe (release.sh). -->
-
 ## Verify
 
 - `sha256sum -c SHA256SUMS` in the release folder.
 - Every `.slot` is signed; `edgeslotd unpack <file.slot> <dir> --trust <dir with edgeslot-release.pub>`
   refuses a package that key did not sign.
-- The release key's fingerprint: `<fingerprint of edgeslot-release.pub>`.
+- The release key's fingerprint: `817df9dbef71d678`.
 - The binaries are reproducible on one machine: `bash scripts/release_ci.sh`
   builds every architecture twice and compares them byte for byte.
 
