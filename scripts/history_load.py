@@ -67,7 +67,8 @@ def run_one(name, data, every, a, w, trial=""):
     err_path = os.path.join(w, f"{name}.stderr")
     with open(err_path, "w") as err:
         srv = subprocess.Popen([SERVER, "serve", "--listen", "127.0.0.1:0", "--data", data,
-                                "--history-every", str(every)],
+                                "--history-every", str(every)]
+                               + (["--history-by", a.history_by] if a.history_by else []),
                                stdout=subprocess.PIPE, stderr=err, text=True,
                                env={**os.environ, "EDGESLOT_FLEET_HISTORY_TRIAL": trial})
         try:
@@ -124,6 +125,7 @@ def main():
                    help="extra writing runs, comma separated: normal (writer at normal priority, as "
                         "before faz-26/01), nice (normal policy, nice 19), nosync (no fsync), "
                         "dry (encode only)")
+    p.add_argument("--history-by", help="the server's --history-by label (the load's devices have site=load)")
     p.add_argument("--out")
     p.add_argument("--no-build", action="store_true")
     p.add_argument("--server", help="another edgeslot-fleet binary (a before/after comparison)")

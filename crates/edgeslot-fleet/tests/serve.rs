@@ -313,3 +313,142 @@ fn field_data_history_survives_a_restart() {
     assert_eq!(pts(&empty), 0);
     assert!(log.contains("checksum does not match"), "{log}");
 }
+
+/// One JSON request on its own connection: the status and body, or `None`
+/// when the server went away meanwhile.
+fn json_call(
+    addr: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, String)],
+    body: &str,
+) -> Option<(u16, serde_json::Value)> {
+    let mut s = TcpStream::connect(addr).ok()?;
+    let mut raw = format!(
+        "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (k, v) in headers {
+        raw += &format!("{k}: {v}\r\n");
+    }
+    s.write_all(format!("{raw}\r\n{body}").as_bytes()).ok()?;
+    let mut out = String::new();
+    s.read_to_string(&mut out).ok()?;
+    let status = out.split(' ').nth(1)?.parse().ok()?;
+    let v = serde_json::from_str(out.split_once("\r\n\r\n")?.1).unwrap_or_default();
+    Some((status, v))
+}
+
+/// Heartbeats are written to disk after the answer and without the lock
+/// (faz-38/03). Killed in the middle of them, the folder still opens and
+/// every change the server confirmed is there.
+#[test]
+fn a_killed_server_keeps_every_confirmed_change() {
+    use edgeslotd::sign::Signer;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
+    const DEVICES: usize = 6;
+    let (mut srv, token) = start("kill");
+    let auth = [("Authorization", format!("Bearer {token}"))];
+    let (s, v) = json_call(
+        &srv.addr,
+        "POST",
+        "/api/v1/enroll-tokens",
+        &auth,
+        r#"{"name":"kill"}"#,
+    )
+    .unwrap();
+    assert_eq!(s, 201, "{v}");
+    let secret = v["token"].as_str().unwrap().to_string();
+    let devices: Vec<(String, Signer)> = (0..DEVICES)
+        .map(|i| {
+            let key = Signer::from_seed([i as u8 + 1; 32]);
+            let body = serde_json::json!({"token": secret, "public_key": key.public_hex(),
+                "name": format!("gw-{i}"), "arch": "aarch64", "version": "1"});
+            let (_, v) =
+                json_call(&srv.addr, "POST", "/api/v1/enroll", &[], &body.to_string()).unwrap();
+            (v["device"].as_str().unwrap().to_string(), key)
+        })
+        .collect();
+    let nonce = AtomicU64::new(1);
+    let beats = AtomicU64::new(0);
+    let mut confirmed = [0u64; DEVICES];
+    for round in 0..3u64 {
+        if round > 0 {
+            let mut child = Command::new(BIN)
+                .args(["serve", "--quiet", "--listen", "127.0.0.1:0", "--data"])
+                .arg(&srv.data)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let mut line = String::new();
+            BufReader::new(child.stdout.take().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            srv.addr = line.trim().rsplit("http://").next().unwrap().to_string();
+            srv.child = child;
+        }
+        let stop = AtomicBool::new(false);
+        let addr = srv.addr.clone();
+        std::thread::scope(|sc| {
+            // Every heartbeat names another version, so each one is written.
+            for (id, key) in &devices {
+                let (addr, stop, nonce, beats) = (&addr, &stop, &nonce, &beats);
+                sc.spawn(move || {
+                    while !stop.load(SeqCst) {
+                        let n = nonce.fetch_add(1, SeqCst);
+                        let path = format!("/api/v1/devices/{id}/heartbeat");
+                        let body = format!(r#"{{"version":"{n}","every":30,"plugins":[]}}"#);
+                        let t = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap()
+                            .as_secs();
+                        let nonce = format!("{n:016x}");
+                        let sig = key.sign_request("POST", &path, t, &nonce, body.as_bytes());
+                        let h = [
+                            ("X-Edgeslot-Device", id.clone()),
+                            ("X-Edgeslot-Time", t.to_string()),
+                            ("X-Edgeslot-Nonce", nonce),
+                            ("X-Edgeslot-Signature", sig),
+                        ];
+                        if let Some((s, v)) = json_call(addr, "POST", &path, &h, &body) {
+                            assert_eq!(s, 200, "{v}");
+                            beats.fetch_add(1, SeqCst);
+                        }
+                    }
+                });
+            }
+            let operator = sc.spawn(|| {
+                let mut got = [0u64; DEVICES];
+                for n in 1.. {
+                    let i = n as usize % DEVICES;
+                    let n = round * 1_000_000 + n;
+                    let path = format!("/api/v1/devices/{}", devices[i].0);
+                    let body = format!(r#"{{"labels":{{"n":"{n}"}}}}"#);
+                    match json_call(&addr, "PATCH", &path, &auth, &body) {
+                        Some((200, _)) => got[i] = n,
+                        Some((s, v)) => panic!("{s} {v}"),
+                        None => break,
+                    }
+                }
+                got
+            });
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            srv.child.kill().unwrap(); // SIGKILL
+            srv.child.wait().unwrap();
+            for (c, n) in confirmed.iter_mut().zip(operator.join().unwrap()) {
+                *c = n.max(*c);
+            }
+            stop.store(true, SeqCst);
+        });
+        let store = edgeslot_fleet::store::Store::open(&srv.data).unwrap();
+        for ((id, _), n) in devices.iter().zip(confirmed) {
+            let label = store.read(|d| d.devices[id].labels["n"].clone());
+            // One more may have been written whose answer was cut off.
+            assert!(label.parse::<u64>().unwrap() >= n, "{id}: {label} < {n}");
+        }
+    }
+    assert!(confirmed.iter().all(|n| *n > 2_000_000), "{confirmed:?}");
+    assert!(beats.load(SeqCst) > 100, "{beats:?}");
+}

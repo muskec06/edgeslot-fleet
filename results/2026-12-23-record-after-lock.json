@@ -1,0 +1,162 @@
+{
+  "step": "faz-38/03-kilit-disinda-kayit",
+  "date": "2026-12-23",
+  "machine": {
+    "arch": "x86_64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpus": 4,
+    "mem_mb": 16087,
+    "kernel": "6.18.44-fc-v5705",
+    "note": "x86 cloud VM; load generator on the same machine; not a board"
+  },
+  "command": "scripts/history_load.py --runs backup --seconds 180 [--history-by site]",
+  "load": "10000 devices sending every 30 s and 10000 with a day of history; a backup every 30 s; every run done is listed",
+  "unit": "ms, heartbeat answer",
+  "board": "not measured",
+  "before": {
+    "runs_max": [
+      47.9,
+      40.9,
+      52.4,
+      42.3
+    ],
+    "note": "faz-37/03, records written under the lock"
+  },
+  "record_after_the_lock_only": {
+    "runs": [
+      {
+        "max": 70.409,
+        "p50": 0.674,
+        "p90": 0.799,
+        "p99": 2.579,
+        "errors": {},
+        "rss_max_kb": 562832,
+        "backups": 7
+      },
+      {
+        "max": 53.222,
+        "p50": 0.719,
+        "p90": 0.866,
+        "p99": 3.212,
+        "errors": {},
+        "rss_max_kb": 566968,
+        "backups": 7
+      },
+      {
+        "max": 42.262,
+        "p50": 0.691,
+        "p90": 0.833,
+        "p99": 3.016,
+        "errors": {},
+        "rss_max_kb": 563472,
+        "backups": 7
+      }
+    ],
+    "history_by": [
+      {
+        "max": 83.147,
+        "p50": 0.72,
+        "p90": 0.864,
+        "p99": 4.096,
+        "errors": {},
+        "rss_max_kb": 582652,
+        "backups": 7
+      }
+    ]
+  },
+  "and_a_pause_between_holds": {
+    "runs": [
+      {
+        "max": 26.8,
+        "p50": 0.653,
+        "p90": 0.81,
+        "p99": 1.878,
+        "errors": {},
+        "rss_max_kb": 561344,
+        "backups": 7
+      },
+      {
+        "max": 9.611,
+        "p50": 0.618,
+        "p90": 0.785,
+        "p99": 1.741,
+        "errors": {},
+        "rss_max_kb": 565608,
+        "backups": 7
+      },
+      {
+        "max": 17.212,
+        "p50": 0.647,
+        "p90": 0.774,
+        "p99": 1.87,
+        "errors": {},
+        "rss_max_kb": 566124,
+        "backups": 7
+      }
+    ],
+    "history_by": [
+      {
+        "max": 46.866,
+        "p50": 0.695,
+        "p90": 0.839,
+        "p99": 2.367,
+        "errors": {},
+        "rss_max_kb": 583852,
+        "backups": 7
+      }
+    ]
+  },
+  "and_device_days_copied_in_chunks": {
+    "runs": [
+      {
+        "max": 16.724,
+        "p50": 0.696,
+        "p90": 0.818,
+        "p99": 1.962,
+        "errors": {},
+        "rss_max_kb": 563584,
+        "backups": 7
+      },
+      {
+        "max": 11.611,
+        "p50": 0.673,
+        "p90": 0.824,
+        "p99": 1.911,
+        "errors": {},
+        "rss_max_kb": 564224,
+        "backups": 7
+      },
+      {
+        "max": 20.338,
+        "p50": 0.661,
+        "p90": 0.815,
+        "p99": 2.01,
+        "errors": {},
+        "rss_max_kb": 563916,
+        "backups": 7
+      }
+    ],
+    "history_by": [
+      {
+        "max": 15.451,
+        "p50": 0.71,
+        "p90": 0.837,
+        "p99": 2.089,
+        "errors": {},
+        "rss_max_kb": 603644,
+        "backups": 7
+      },
+      {
+        "max": 12.904,
+        "p50": 0.705,
+        "p90": 0.821,
+        "p99": 2.128,
+        "errors": {},
+        "rss_max_kb": 611960,
+        "backups": 7
+      }
+    ]
+  },
+  "target": "max < 35 in all three runs",
+  "pass": true
+}

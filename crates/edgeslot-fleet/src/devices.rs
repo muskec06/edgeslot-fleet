@@ -44,12 +44,19 @@ pub fn group_counts<'a>(
 ) -> Vec<store::GroupCount> {
     let mut by: BTreeMap<&str, [u32; 3]> = BTreeMap::new();
     for (v, online, problem) in devices {
-        let c = by.entry(v).or_default();
-        c[0] += 1;
-        c[1] += u32::from(online);
-        c[2] += u32::from(problem);
+        tally(by.entry(v).or_default(), online, problem);
     }
-    let mut all: Vec<(&str, [u32; 3])> = by.into_iter().collect();
+    largest(by.into_iter().collect(), prev)
+}
+
+fn tally(c: &mut [u32; 3], online: bool, problem: bool) {
+    c[0] += 1;
+    c[1] += u32::from(online);
+    c[2] += u32::from(problem);
+}
+
+/// The counts of [`group_counts`] from every value's, sorted by value.
+fn largest(mut all: Vec<(&str, [u32; 3])>, prev: &[store::GroupCount]) -> Vec<store::GroupCount> {
     if all.len() > GROUPS {
         all.sort_by(|a, b| b.1[0].cmp(&a.1[0]).then_with(|| a.0.cmp(b.0)));
         let rest = all.split_off(GROUPS - 1);
@@ -299,6 +306,16 @@ pub(crate) fn has_problem(status: &Value) -> bool {
 
 /// Devices read under one hold of the store's lock by [`App::each_device`].
 const SCAN_CHUNK: usize = 256;
+
+/// The [`SCAN_CHUNK`] devices after `last` (none: from the first).
+fn chunk<'a>(d: &'a store::Data, last: Option<&str>) -> impl Iterator<Item = &'a Device> {
+    use std::ops::Bound::{Excluded, Unbounded};
+    let from = last.map_or(Unbounded, Excluded);
+    d.devices
+        .range::<str, _>((from, Unbounded))
+        .take(SCAN_CHUNK)
+        .map(|(_, x)| x)
+}
 
 /// Counts `key` without allocating when it is there already.
 fn count(m: &mut BTreeMap<String, u64>, key: &str) {
@@ -620,9 +637,6 @@ impl App {
             for m in &refills {
                 tx.event("config.refill", id, "", m.clone());
             }
-            // A device's fill counts must survive a restart: its
-            // revisions never go down.
-            let write = write || filled;
             let answer = json!({
                 "device": d.id,
                 "channel": d.channel,
@@ -636,8 +650,12 @@ impl App {
             });
             crate::actions::mark_sent(tx, id, now);
             tx.data.pin_unsent.remove(id);
-            let written = if write {
-                tx.put(d).map_err(|e| Response::error(500, "store", &e))?;
+            let written = if write || filled {
+                // A device's fill counts must survive a restart (its
+                // revisions never go down): on disk before the answer. The
+                // rest the device tells again: written after the lock.
+                let r = if filled { tx.put(d) } else { tx.put_later(d) };
+                r.map_err(|e| Response::error(500, "store", &e))?;
                 now
             } else {
                 tx.data.devices.insert(id.to_string(), d);
@@ -754,30 +772,76 @@ impl App {
     /// every [`SCAN_CHUNK`]: heartbeats wait for a part of the fleet, not
     /// for all of it. Devices added or removed meanwhile may be missed.
     fn each_device(&self, mut f: impl FnMut(&store::Data, &Device)) {
-        use std::ops::Bound::{Excluded, Unbounded};
         let mut last: Option<String> = None;
         loop {
-            let next = self.store.read(|d| {
-                let from = last.as_deref().map_or(Unbounded, Excluded);
-                let mut n = 0;
-                let mut end = None;
-                for (id, x) in d
-                    .devices
-                    .range::<str, _>((from, Unbounded))
-                    .take(SCAN_CHUNK)
-                {
+            last = self.store.read(|d| {
+                let (mut n, mut end) = (0, None);
+                for x in chunk(d, last.as_deref()) {
                     f(d, x);
                     n += 1;
-                    end = Some(id);
+                    end = Some(&x.id);
                 }
                 end.filter(|_| n == SCAN_CHUNK).cloned()
             });
-            if next.is_none() {
+            if last.is_none() {
                 return;
             }
-            last = next;
-            std::thread::yield_now();
+            store::let_others_in();
         }
+    }
+
+    /// Adds a sample to each device's own day (faz-33/03), for the sites'
+    /// reports; a chunk a hold, like [`App::each_device`].
+    fn sample_days(&self, now: u64, step: u64) {
+        let mut last: Option<String> = None;
+        loop {
+            last = self.store.update(|tx| {
+                let data = &mut *tx.data;
+                let mut days = std::mem::take(&mut data.dev_days);
+                let (mut n, mut end) = (0, None);
+                for x in chunk(data, last.as_deref()) {
+                    n += 1;
+                    end = Some(&x.id);
+                    if x.revoked {
+                        continue;
+                    }
+                    let online = self.is_online(x, data.live.get(&x.id), now);
+                    if let Some(d) = days.get_mut(&x.id) {
+                        crate::devdays::add(d, now, step, online);
+                    } else {
+                        let mut d = crate::devdays::DevDays::default();
+                        crate::devdays::add(&mut d, now, step, online);
+                        days.insert(x.id.clone(), Box::new(d));
+                    }
+                }
+                let next = end.filter(|_| n == SCAN_CHUNK).cloned();
+                data.dev_days = days;
+                next
+            });
+            if last.is_none() {
+                return;
+            }
+            store::let_others_in();
+        }
+    }
+
+    /// A copy of the devices' days, a chunk a hold: the history is encoded
+    /// from it without the lock (one hold took 22 ms for 20 000 devices,
+    /// x86; faz-38/03).
+    pub(crate) fn days_copy(&self) -> crate::devdays::DevMap {
+        let ids: Vec<String> = self.store.read(|d| d.dev_days.keys().cloned().collect());
+        let mut out = crate::devdays::DevMap::with_capacity(ids.len());
+        for part in ids.chunks(SCAN_CHUNK) {
+            self.store.read(|d| {
+                for id in part {
+                    if let Some(x) = d.dev_days.get(id) {
+                        out.insert(id.clone(), x.clone());
+                    }
+                }
+            });
+            store::let_others_in();
+        }
+        out
     }
 
     /// Records a history sample when one is due.
@@ -791,27 +855,31 @@ impl App {
             return;
         }
         let (mut devices, mut online, mut problems) = (0, 0, 0);
+        let key = self.history_by.get();
+        let mut by: BTreeMap<String, [u32; 3]> = BTreeMap::new();
         self.each_device(|d, x| {
-            if !x.revoked {
-                devices += 1;
-                online += u64::from(self.is_online(x, d.live.get(&x.id), now));
-                problems += u64::from(has_problem(&x.status));
+            if x.revoked {
+                return;
+            }
+            let (on, bad) = (
+                self.is_online(x, d.live.get(&x.id), now),
+                has_problem(&x.status),
+            );
+            devices += 1;
+            online += u64::from(on);
+            problems += u64::from(bad);
+            if let Some(v) = key.and_then(|k| x.labels.get(k)) {
+                match by.get_mut(v) {
+                    Some(c) => tally(c, on, bad),
+                    None => tally(by.entry(v.clone()).or_default(), on, bad),
+                }
             }
         });
-        let groups = match self.history_by.get() {
-            Some(key) => self.store.read(|d| {
-                let prev = d.history.back().map_or(&[][..], |s| s.groups.as_slice());
-                group_counts(
-                    d.devices.values().filter(|x| !x.revoked).filter_map(|x| {
-                        let v = x.labels.get(key)?;
-                        let online = self.is_online(x, d.live.get(&x.id), now);
-                        Some((v.as_str(), online, has_problem(&x.status)))
-                    }),
-                    prev,
-                )
-            }),
-            None => Vec::new(),
-        };
+        let (prev, step) = self.store.read(|d| match d.history.back() {
+            Some(s) => (s.groups.clone(), now.saturating_sub(s.time)),
+            None => (Vec::new(), SAMPLE_EVERY),
+        });
+        let groups = largest(by.iter().map(|(v, c)| (v.as_str(), *c)).collect(), &prev);
         let sample = store::Sample {
             time: now,
             devices,
@@ -819,30 +887,11 @@ impl App {
             problems,
             groups,
         };
+        if key.is_some() {
+            self.sample_days(now, step);
+        }
         self.store.update(|tx| {
-            let step = tx
-                .data
-                .history
-                .back()
-                .map_or(SAMPLE_EVERY, |p| now.saturating_sub(p.time));
             crate::daily::add_sample(&mut tx.data.daily, &sample, step);
-            // Each device's own day (faz-33/03), for the sites' reports.
-            if self.history_by.get().is_some() {
-                let data = &mut *tx.data;
-                for x in data.devices.values().filter(|x| !x.revoked) {
-                    let online = self.is_online(x, data.live.get(&x.id), now);
-                    match data.dev_days.get_mut(&x.id) {
-                        Some(d) => crate::devdays::add(d, now, step, online),
-                        None => {
-                            let mut d = crate::devdays::DevDays::default();
-                            crate::devdays::add(&mut d, now, step, online);
-                            data.dev_days.insert(x.id.clone(), Box::new(d));
-                        }
-                    }
-                }
-                let devices = &data.devices;
-                data.dev_days.retain(|id, _| devices.contains_key(id));
-            }
             tx.data.history.push_back(sample);
             while tx.data.history.len() > SAMPLES {
                 tx.data.history.pop_front();
@@ -1365,6 +1414,7 @@ impl App {
                 let r = self.store.update(|tx| {
                     let gone = tx.remove::<Device>(id)?;
                     tx.data.live.remove(*id);
+                    tx.data.dev_days.remove(*id);
                     if let Some(d) = &gone {
                         tx.event("device.delete", id, &who, format!("{} removed", d.name));
                     }
@@ -1620,6 +1670,7 @@ mod tests {
     #[test]
     fn every_device_is_visited_once_across_chunks() {
         let t = setup("chunks");
+        t.app.history_by.set("site".into()).unwrap();
         let tok = t.enroll_token(r#"{"name":"c","uses":1}"#);
         t.enroll(&tok, &t.key("c"), "gw-c");
         let one = t
@@ -1655,7 +1706,47 @@ mod tests {
                 assert_eq!(s["top_labels"][0]["value"], "s0");
                 assert_eq!(s["top_labels"][0]["devices"], n.div_ceil(3));
             }
+            // The history sample: the groups and each device's day.
+            t.app.store.update(|tx| {
+                tx.data.history.clear();
+                tx.data.dev_days.clear();
+            });
+            let now = t.app.now();
+            t.app.sample(now);
+            t.app.store.read(|d| {
+                let got = &d.history.back().unwrap().groups;
+                let want = group_counts(
+                    d.devices.values().map(|x| {
+                        let on = t.app.is_online(x, d.live.get(&x.id), now);
+                        (x.labels["site"].as_str(), on, has_problem(&x.status))
+                    }),
+                    &[],
+                );
+                assert_eq!(*got, want);
+                assert_eq!(d.dev_days.len(), n);
+                assert!(d.dev_days.values().all(|x| x.secs.iter().any(|s| *s > 0)));
+            });
+            let copy = t.app.days_copy();
+            assert!(t.app.store.read(|d| d.dev_days == copy));
         }
+    }
+
+    #[test]
+    fn a_removed_device_takes_its_days_along() {
+        let t = setup("days-gone");
+        let tok = t.enroll_token(r#"{"name":"c","uses":2}"#);
+        let id = |n: &str| {
+            let v = t.enroll(&tok, &t.key(n), &format!("gw-{n}")).1;
+            v["device"].as_str().unwrap().to_string()
+        };
+        let (a, b) = (id("a"), id("b"));
+        t.app.history_by.set("site".into()).unwrap();
+        t.app.store.update(|tx| tx.data.history.clear());
+        t.app.sample(t.app.now());
+        assert_eq!(t.app.days_copy().len(), 2);
+        let path = format!("/api/v1/devices/{a}");
+        assert_eq!(t.call("DELETE", &path, "", true).0, 204);
+        assert_eq!(t.app.days_copy().into_keys().collect::<Vec<_>>(), [b]);
     }
 
     #[test]

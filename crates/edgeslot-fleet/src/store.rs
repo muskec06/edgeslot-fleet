@@ -374,6 +374,7 @@ pub struct Store {
     on_put: std::sync::OnceLock<Box<PutHook>>,
     /// When each kind was last reloaded from disk (see [`Store::reload`]).
     reloaded: Mutex<std::collections::HashMap<&'static str, std::time::Instant>>,
+    backlog: Backlog,
 }
 
 /// A kind is read from disk again at most this often: a miss on an unknown
@@ -388,6 +389,13 @@ pub struct Tx<'a> {
     dir: &'a Path,
     pub data: MutexGuard<'a, Data>,
     touched: Vec<(&'static str, String)>,
+    backlog: &'a Backlog,
+}
+
+fn record_bytes<T: Record>(r: &T) -> Result<Vec<u8>, String> {
+    let mut bytes = serde_json::to_vec_pretty(r).map_err(|e| e.to_string())?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -421,7 +429,129 @@ fn load<T: Record>(dir: &Path, d: &mut Data) -> Result<(), String> {
     Ok(())
 }
 
+/// Device records to write after the lock is let go (faz-38/03).
+#[derive(Default)]
+struct Later {
+    /// A thread writes them ([`Store::write_later`]); without one they are
+    /// written at once, under the lock.
+    on: bool,
+    queue: VecDeque<String>,
+    /// The ids in `queue` still to be written: a record written meanwhile
+    /// for another reason, or removed, leaves it.
+    waiting: std::collections::HashSet<String>,
+    /// The one being written now.
+    busy: Option<String>,
+}
+
+/// The queue of [`Tx::put_later`]. Its lock is taken after the store's,
+/// never the other way round.
+#[derive(Default)]
+struct Backlog {
+    later: Mutex<Later>,
+    /// Told when something is queued and when a write has ended.
+    news: std::sync::Condvar,
+    errors: std::sync::atomic::AtomicU64,
+}
+
+impl Backlog {
+    fn lock(&self) -> MutexGuard<'_, Later> {
+        self.later.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn wait<'a>(&self, g: MutexGuard<'a, Later>) -> MutexGuard<'a, Later> {
+        self.news.wait(g).unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Before device `id`'s file is written or removed under the store's
+    /// lock: its queued write is dropped (this one is newer) and one under
+    /// way is waited for, so an older record never lands on a newer one.
+    /// The writer needs no store lock to finish.
+    fn claim(&self, id: &str) {
+        let mut g = self.lock();
+        g.waiting.remove(id);
+        while g.busy.as_deref() == Some(id) {
+            g = self.wait(g);
+        }
+    }
+}
+
 impl Store {
+    /// Writes the queued device records ([`Tx::put_later`]), one after
+    /// another and without the store's lock; never returns. The server runs
+    /// it on a thread of its own.
+    pub fn write_later(&self) {
+        self.backlog.lock().on = true;
+        loop {
+            if !self.write_next() {
+                let g = self.backlog.lock();
+                if g.waiting.is_empty() {
+                    drop(self.backlog.wait(g));
+                }
+            }
+        }
+    }
+
+    /// Writes one queued record; false: none is queued.
+    fn write_next(&self) -> bool {
+        let Some((id, bytes)) = self.take_next() else {
+            return false;
+        };
+        let path = self.dir.join(Device::KIND).join(format!("{id}.json"));
+        let r = bytes.and_then(|b| write_atomic(&path, &b));
+        self.backlog.lock().busy = None;
+        self.backlog.news.notify_all();
+        if let Err(e) = r {
+            // Memory has it; the device's next write tries again.
+            self.backlog
+                .errors
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            eprintln!("edgeslot-fleet: {e}");
+        }
+        true
+    }
+
+    /// The next queued device as it is now, marked as being written while
+    /// the store's lock is held: a change made after this waits for it.
+    fn take_next(&self) -> Option<(String, Result<Vec<u8>, String>)> {
+        let data = self.data.lock().unwrap_or_else(|p| p.into_inner());
+        let mut g = self.backlog.lock();
+        while g.busy.is_some() {
+            // Another writer (a flush beside the thread): one at a time.
+            g = self.backlog.wait(g);
+        }
+        loop {
+            let id = g.queue.pop_front()?;
+            if !g.waiting.remove(&id) {
+                continue;
+            }
+            let Some(dev) = data.devices.get(&id) else {
+                continue;
+            };
+            let bytes = record_bytes(dev);
+            g.busy = Some(id.clone());
+            return Some((id, bytes));
+        }
+    }
+
+    /// Writes what is queued now (before the server ends).
+    pub fn flush(&self) {
+        while self.write_next() {}
+        let mut g = self.backlog.lock();
+        while g.busy.is_some() {
+            g = self.backlog.wait(g);
+        }
+    }
+
+    /// Device records waiting to be written, and writes that failed since
+    /// the start.
+    pub fn backlog(&self) -> (usize, u64) {
+        let failed = &self.backlog.errors;
+        (
+            self.backlog.lock().waiting.len(),
+            failed.load(std::sync::atomic::Ordering::Relaxed),
+        )
+    }
+
     pub fn open(dir: &Path) -> Result<Store, String> {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut d = Data::default();
@@ -460,6 +590,7 @@ impl Store {
             dir: dir.to_path_buf(),
             data: Mutex::new(d),
             on_put: Default::default(),
+            backlog: Default::default(),
             reloaded: Default::default(),
         })
     }
@@ -569,6 +700,7 @@ impl Store {
     pub fn update<R>(&self, f: impl FnOnce(&mut Tx) -> R) -> R {
         let mut tx = Tx {
             dir: &self.dir,
+            backlog: &self.backlog,
             data: self.data.lock().unwrap_or_else(|p| p.into_inner()),
             touched: Vec::new(),
         };
@@ -770,10 +902,19 @@ impl Store {
                 }
             }
             c.write_all(&buf).map_err(|e| e.to_string())?;
+            let_others_in();
         }
         c.write_all(b"}\n").map_err(|e| e.to_string())?;
         Ok((c.n, count))
     }
+}
+
+/// Between two holds of the lock in a loop over the fleet. The mutex is
+/// not fair: taken again at once, it leaves whoever waits for it waiting
+/// for the whole loop (measured: 38 ms for a backup's 20 000 devices, each
+/// hold under 4 ms, and yielding the CPU does not help; faz-38/03).
+pub(crate) fn let_others_in() {
+    std::thread::sleep(std::time::Duration::from_micros(200));
 }
 
 /// Devices a backup writes under one hold of the store lock (faz-30/05):
@@ -787,17 +928,47 @@ impl Tx<'_> {
         if !valid_id(&id) {
             return Err(format!("bad id {id:?}"));
         }
-        let mut bytes = serde_json::to_vec_pretty(&r).map_err(|e| e.to_string())?;
-        bytes.push(b'\n');
+        let bytes = record_bytes(&r)?;
+        if T::KIND == Device::KIND {
+            self.backlog.claim(&id);
+        }
         write_atomic(&self.dir.join(T::KIND).join(format!("{id}.json")), &bytes)?;
         self.touched.push((T::KIND, id.clone()));
         T::table(&mut self.data).insert(id, r);
         Ok(())
     }
 
+    /// A device record that only repeats what the device itself reported
+    /// (last seen, status, version): to memory now, to disk soon and without
+    /// the lock, so the fleet does not wait for this fsync (faz-38/03). A
+    /// crash before that leaves the older record, which the device's next
+    /// heartbeat brings up to date. Anything the server promised (pins,
+    /// revocation, configuration) goes through [`Tx::put`]. Nobody is told
+    /// through the hook: the device itself brought the news.
+    pub fn put_later(&mut self, d: Device) -> Result<(), String> {
+        if !valid_id(&d.id) {
+            return Err(format!("bad id {:?}", d.id));
+        }
+        let mut g = self.backlog.lock();
+        if !g.on {
+            drop(g);
+            return self.put(d);
+        }
+        if g.waiting.insert(d.id.clone()) {
+            g.queue.push_back(d.id.clone());
+        }
+        drop(g);
+        self.backlog.news.notify_all();
+        self.data.devices.insert(d.id.clone(), d);
+        Ok(())
+    }
+
     pub fn remove<T: Record>(&mut self, id: &str) -> Result<Option<T>, String> {
         if !valid_id(id) {
             return Ok(None);
+        }
+        if T::KIND == Device::KIND {
+            self.backlog.claim(id);
         }
         let p = self.dir.join(T::KIND).join(format!("{id}.json"));
         match fs::remove_file(&p) {
@@ -895,6 +1066,122 @@ mod tests {
         let d = std::env::temp_dir().join(format!("es-fleet-store-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
+    }
+
+    fn device(id: &str, version: &str) -> Device {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "public_key": "", "enrolled": 1, "version": version}))
+        .unwrap()
+    }
+
+    fn on_disk(dir: &Path, id: &str) -> Option<Device> {
+        let b = fs::read(dir.join("devices").join(format!("{id}.json"))).ok()?;
+        Some(serde_json::from_slice(&b).unwrap())
+    }
+
+    #[test]
+    fn a_record_put_later_never_lands_on_a_newer_one() {
+        let dir = tmp("later");
+        let s = Store::open(&dir).unwrap();
+        // Without the writer's thread: written at once.
+        s.update(|tx| tx.put_later(device("a", "1"))).unwrap();
+        assert_eq!(on_disk(&dir, "a").unwrap().version, "1");
+
+        s.backlog.lock().on = true;
+        s.update(|tx| {
+            for (id, v) in [("a", "2"), ("a", "3"), ("b", "1"), ("c", "1")] {
+                tx.put_later(device(id, v)).unwrap();
+            }
+        });
+        assert_eq!(s.backlog(), (3, 0));
+        assert_eq!(on_disk(&dir, "a").unwrap().version, "1");
+        assert_eq!(s.read(|d| d.devices["a"].version.clone()), "3");
+        // Revoked and removed before the writer comes to them.
+        s.update(|tx| {
+            let mut a = tx.data.devices["a"].clone();
+            a.revoked = true;
+            tx.put(a).unwrap();
+            tx.remove::<Device>("b").unwrap();
+        });
+        assert!(on_disk(&dir, "a").unwrap().revoked);
+        assert_eq!(s.backlog().0, 1);
+        s.flush();
+        assert_eq!(s.backlog(), (0, 0));
+        assert!(on_disk(&dir, "a").unwrap().revoked);
+        assert!(on_disk(&dir, "b").is_none());
+        assert!(on_disk(&dir, "c").is_some());
+
+        // A write under way holds the change of the same device back, and
+        // only that one.
+        s.update(|tx| tx.put_later(device("c", "old"))).unwrap();
+        let (id, old) = s.take_next().unwrap();
+        s.update(|tx| tx.put(device("d", "1"))).unwrap();
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|sc| {
+            sc.spawn(|| {
+                s.update(|tx| tx.put(device("c", "new"))).unwrap();
+                done.store(true, std::sync::atomic::Ordering::SeqCst);
+            });
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            assert!(!done.load(std::sync::atomic::Ordering::SeqCst));
+            write_atomic(&dir.join("devices").join("c.json"), &old.unwrap()).unwrap();
+            assert_eq!(id, "c");
+            s.backlog.lock().busy = None;
+            s.backlog.news.notify_all();
+        });
+        assert_eq!(on_disk(&dir, "c").unwrap().version, "new");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_writer_and_changes_side_by_side_end_with_the_newest() {
+        let dir = tmp("later-race");
+        let s = std::sync::Arc::new(Store::open(&dir).unwrap());
+        let w = std::sync::Arc::clone(&s);
+        std::thread::spawn(move || w.write_later());
+        while !s.backlog.lock().on {
+            std::thread::yield_now();
+        }
+        std::thread::scope(|sc| {
+            for t in 0..4 {
+                let s = &s;
+                sc.spawn(move || {
+                    for i in 0..100 {
+                        s.update(|tx| {
+                            let id = format!("d{}", i % 3);
+                            let n = tx.data.devices.get(&id).map_or(0, |d| d.last_seen);
+                            let mut d = device(&id, "1");
+                            d.last_seen = n + 1;
+                            if (i + t) % 5 == 0 {
+                                tx.put(d).unwrap();
+                                let disk = on_disk(tx.dir, &id).unwrap();
+                                assert_eq!(disk.last_seen, n + 1);
+                            } else {
+                                tx.put_later(d).unwrap();
+                            }
+                        });
+                    }
+                });
+            }
+        });
+        s.flush();
+        for id in ["d0", "d1", "d2"] {
+            let mem = s.read(|d| d.devices[id].clone());
+            assert_eq!(on_disk(&dir, id).unwrap(), mem);
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_later_write_is_counted() {
+        let dir = tmp("later-fail");
+        let s = Store::open(&dir).unwrap();
+        s.backlog.lock().on = true;
+        s.update(|tx| tx.put_later(device("a", "1"))).unwrap();
+        fs::remove_dir_all(dir.join("devices")).unwrap();
+        s.flush();
+        assert_eq!(s.backlog(), (0, 1));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

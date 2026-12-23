@@ -618,7 +618,21 @@ under the lock held it 356 ms (`examples/audit_scan.rs`, x86).
 A heartbeat alone rewrites its device's file at most every 5 minutes (a
 new version, a plugin problem or coming back online writes at once), so
 after a server restart `last_seen` may be up to 5 minutes old until the
-next heartbeat.
+next heartbeat. That write happens just after the answer and without the
+lock (faz-38/03): a crash in between leaves the older, whole record, and
+the device's next heartbeat brings it up to date. What an operator or the
+server itself decides (pins, labels, revocation, configuration, tokens) is
+on disk before it is answered, and an older record never replaces a newer
+one; a test kills the server amid both (`tests/serve.rs`).
+`edgeslot_fleet_records_waiting` and `edgeslot_fleet_record_write_errors`
+show the queue and the writes that failed.
+
+Loops over the whole fleet (samples, backups, the history snapshot) read
+256 devices a hold and pause 0.2 ms between holds: without the pause a
+waiting heartbeat could wait for the whole loop. The longest heartbeat
+answer while a 310 MB backup is taken every 30 s, 10 000 devices sending
+and 10 000 with history: 12-20 ms in three runs, 41-52 ms before
+(`results/2026-12-23-record-after-lock.json`, x86; board: not measured).
 
 ### Scale
 

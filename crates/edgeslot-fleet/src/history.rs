@@ -198,8 +198,7 @@ impl App {
         let samples: Vec<Sample> = self.store.read(|d| d.history.iter().cloned().collect());
         put_samples(&mut e, &samples);
         self.store.read(|d| crate::daily::put(&mut e, &d.daily, 0));
-        self.store
-            .read(|d| crate::devdays::put(&mut e, &d.dev_days, 0));
+        crate::devdays::put(&mut e, &self.days_copy(), 0);
         let hold = self.metrics.encode(&mut e, None, CHUNK);
         (seal(&e.0), hold)
     }
@@ -261,10 +260,10 @@ impl App {
             drop(samples);
             self.store.read(|d| crate::daily::put(&mut e, &d.daily, 0));
             // What the file holds is what the next journal record changes.
-            let shadow = self.store.read(|d| {
-                crate::devdays::put(&mut e, &d.dev_days, 0);
-                crate::devdays::shadow(&d.dev_days, lo)
-            });
+            let days = self.days_copy();
+            crate::devdays::put(&mut e, &days, 0);
+            let shadow = crate::devdays::shadow(&days, lo);
+            drop(days);
             let hold = {
                 let mut out = |b: &[u8]| -> Result<(), String> {
                     sum.update(b);
@@ -338,7 +337,7 @@ impl App {
         let (bytes, hold, shadow) = if trial() == "dry" {
             let (b, hold) = self.snapshot();
             let lo = shadow_lo(t0);
-            let s = self.store.read(|d| crate::devdays::shadow(&d.dev_days, lo));
+            let s = crate::devdays::shadow(&self.days_copy(), lo);
             let base = base_of(&b[b.len() - 32..]);
             (b.len(), hold, crate::devdays::Shadow { base, seq: 1, ..s })
         } else {
@@ -404,14 +403,14 @@ impl App {
             .read(|d| crate::daily::put(&mut e, &d.daily, from));
         // Only what changed since the files' days (faz-35/02).
         let lo = shadow_lo(t0);
-        let shadow = self.store.read(|d| {
-            crate::devdays::put_changes(&mut e, &d.dev_days, &old, from);
-            crate::devdays::Shadow {
-                base: old.base,
-                seq: old.seq + 1,
-                ..crate::devdays::shadow(&d.dev_days, lo)
-            }
-        });
+        let days = self.days_copy();
+        crate::devdays::put_changes(&mut e, &days, &old, from);
+        let shadow = crate::devdays::Shadow {
+            base: old.base,
+            seq: old.seq + 1,
+            ..crate::devdays::shadow(&days, lo)
+        };
+        drop(days);
         let hold = self.metrics.encode(&mut e, Some(mark), CHUNK);
         let bytes = seal_as(JMAGIC, &e.0);
         let path = dir.join(JOURNAL);
@@ -588,6 +587,10 @@ impl App {
             // Device days counted since the start stay newest.
             let counted = std::mem::replace(&mut tx.data.dev_days, dev);
             merge(&mut tx.data.dev_days, counted);
+            // Removed while the file was read.
+            let data = &mut *tx.data;
+            let devices = &data.devices;
+            data.dev_days.retain(|id, _| devices.contains_key(id));
             tx.data
                 .history
                 .extend(newer.into_iter().filter(|s| s.time > last));

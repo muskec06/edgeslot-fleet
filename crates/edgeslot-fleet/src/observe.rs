@@ -270,6 +270,19 @@ impl App {
             "Audit anchor deliveries given up after every attempt, since the start.",
             self.anchors.failed.load(Ordering::Relaxed),
         );
+        let (waiting, failed) = self.store.backlog();
+        gauge(
+            &mut o,
+            "records_waiting",
+            "Device records waiting to be written to disk.",
+            waiting,
+        );
+        gauge(
+            &mut o,
+            "record_write_errors",
+            "Device records that could not be written, since the start.",
+            failed,
+        );
         if self.tls_url().is_some() {
             gauge(
                 &mut o,

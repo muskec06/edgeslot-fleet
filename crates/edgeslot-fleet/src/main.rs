@@ -313,6 +313,10 @@ fn run(args: &[String]) -> Result<(), String> {
                     }
                 });
             }
+            // Device records that only repeat a heartbeat reach the disk
+            // here, not under the store's lock (faz-38/03).
+            let records = Arc::clone(&app);
+            std::thread::spawn(move || records.store.write_later());
             // The certificate in front of the server (faz-38/01): curl may
             // take its time.
             let tls = Arc::clone(&app);
@@ -375,6 +379,7 @@ fn run(args: &[String]) -> Result<(), String> {
                             last = std::time::Instant::now();
                         }
                         if stopping {
+                            h.store.flush();
                             std::process::exit(0);
                         }
                     }
