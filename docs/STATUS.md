@@ -61,7 +61,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-armv7-debian-ilk-kullanici](steps/faz-38/00-armv7-debian-ilk-kullanici.md) | tamam | (d4b9f4f) |
 | [01-sertifika-suresi-uyarisi](steps/faz-38/01-sertifika-suresi-uyarisi.md) | tamam | (0a87540) |
-| [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | tamam | (bu commit) |
+| [02-tls-ardinda-yuk](steps/faz-38/02-tls-ardinda-yuk.md) | tamam | (f910bcf) |
 | [03-kilit-disinda-kayit](steps/faz-38/03-kilit-disinda-kayit.md) | bekliyor |  |
 | [04-faz38-kapisi](steps/faz-38/04-faz38-kapisi.md) | bekliyor |  |
 
@@ -81,7 +81,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-38/02-tls-ardinda-yuk — tamam (bu commit)
+### faz-38/02-tls-ardinda-yuk — tamam (f910bcf)
 - Ölçüm (scripts/tls_load.py; Debian 12'nin nginx 1.22'si, belgedeki blok, her istekte yeni TLS el sıkışması; x86, 4 çekirdek, üretici aynı makinede; kart ölçülmedi) → results/2026-12-23-tls-load.json
 - Belgedeki ayar, 5000 bekleyen cihaz: hata 0, nabız p99 45–47 ms (vekilsiz 9), nginx bir çekirdeğin %27'si, 151 MB. 1000 cihaz: p99 8 ms (vekilsiz 1,5)
 - Debian varsayılanı: işçi başına 383 bekleyen cihaz (hesap ~380'di); dolunca nabızlar da reddedilir (5000 cihazda nabızların %99'u 502)
