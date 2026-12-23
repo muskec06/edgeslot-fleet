@@ -60,7 +60,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-elektrik-kesintisi](steps/faz-39/00-elektrik-kesintisi.md) | tamam | (bu commit) |
+| [00-elektrik-kesintisi](steps/faz-39/00-elektrik-kesintisi.md) | tamam | (3c749f6) |
 | [01-dolu-disk](steps/faz-39/01-dolu-disk.md) | bekliyor |  |
 | [02-toplu-degisiklik-kilidi](steps/faz-39/02-toplu-degisiklik-kilidi.md) | bekliyor |  |
 | [03-uzun-kosu](steps/faz-39/03-uzun-kosu.md) | bekliyor |  |
@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-39/00-elektrik-kesintisi — tamam (bu commit)
+### faz-39/00-elektrik-kesintisi — tamam (3c749f6)
 - Ne var: `scripts/power_cut.py`: sunucu + edgeslotd bir VM'de; diski betiğin NBD sunucusu, flush edilmeyen yazı kesintide kaybolur. Kesinti onaydan ya da kurulumdan hemen sonra veya rastgele anda
 - Önce (20 kesinti): olay zinciri ilk kesintiden sonra hep bozuk, 5 onaylı değişiklik kayıp (cihaz, etiket, kayıt jetonu). Sonra (40 kesinti, 1062 değişiklik, 137 kurulum): 0 kayıp, 0 açılmayan; fsync'siz kontrol dosyası 40/40 kayboldu (öykünülmüş; kart ölçülmedi) → results/2026-12-23-power-cut.json
 - Düzeltildi (D-238): kayıt klasörü ve olay günlüğü yanıttan önce fsync; bozuk günlük sonu açılışta ayrılır; hasarlı geçmiş günlüğünün arkasına yazılmaz; anahtar yarım kalmaz; açık depoda (058151b) ajan dosyaları, keygen, pack
