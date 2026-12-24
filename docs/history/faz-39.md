@@ -12,6 +12,12 @@
 | [03-uzun-kosu](../steps/faz-39/03-uzun-kosu.md) | tamam | (8528d29) |
 | [04-faz39-kapisi](../steps/faz-39/04-faz39-kapisi.md) | tamam | (1feb24e) |
 
+### faz-39/04-faz39-kapisi — tamam (1feb24e)
+- Kapı: scripts/gate_faz39.py 53/53 → results/2026-12-23-gate-faz39.json. Parçalar hâlinde koştu; VM'li kontroller, sürüm derlemesi ve ölçek ölçümleri olay günlüğü düzeltmesinden önceki kodla (dosyada yazılı)
+- Yeni kontroller: 12 elektrik kesintisi (279 değişiklik, 46 kurulum, 0 kayıp), dolu disk, 10 000 cihazlık toplu değişiklik (en uzun nabız 99,7 ms, sınır 100: pay yok), kısa uzun-koşu, çalışan sunucunun yanında yönetici komutları
+- Yedekte en uzun nabız: uzun koşular sürerken üçüncü koşu 37,7 ms (sınır 35); boş makinede 18,7 / 21,8 / 11,4 ms
+- Karar: D-243 (devam); yayın kullanıcıya yeniden soruldu
+
 ### faz-39/03-uzun-kosu — tamam (8528d29)
 - Ne var: `scripts/long_run.py`: 1000 cihazlık filo (saat 30×), saati saniyede 6 saat sıçrayarak yürüyen sunucu (39 ay dondurma), gerçek saatte edgeslotd + ajan (322 öldürme, 80 güncelleme). 27/27 → results/2026-12-23-long-run.json; x86, kart ölçülmedi
 - Isınmadan sonraki 25 dakika: filo sunucusu 129,3 MB sabit, cihaz sunucusu 7,3 → 7,5 MB, takvim 19,5 → 20,1 MB, edgeslotd 3,6 MB, ajan 3,8 MB; dosya ve iş parçacığı artmıyor. Önceki 3,5 saatlik koşuda edgeslotd ve ajan yine sabitti

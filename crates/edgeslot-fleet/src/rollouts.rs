@@ -224,8 +224,8 @@ struct Picked {
 /// The pins one step changes: device to version (none: no pin).
 type Pins = BTreeMap<String, Option<String>>;
 
-/// Pins `package` on many devices as one change (faz-39/02), before the
-/// rollout's own record says so. On a full disk memory has the pins all the
+/// Pins `package` on many devices as one change (faz-39/02); the rollout's
+/// own record says so after it, never without it. On a full disk memory has the pins all the
 /// same, as [`Tx::keep`] does.
 fn set_pins(tx: &mut Tx, package: &str, pins: Pins) {
     let mut by: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
@@ -239,7 +239,7 @@ fn set_pins(tx: &mut Tx, package: &str, pins: Pins) {
             devices,
         })
         .collect();
-    if groups.is_empty() || tx.patch_first(groups.clone()).is_ok() {
+    if groups.is_empty() || tx.patch(groups.clone()).is_ok() {
         return;
     }
     for g in groups {
@@ -417,7 +417,7 @@ impl App {
                 set_pins(tx, &r.package, pins);
                 if r != before {
                     r.updated = now;
-                    tx.keep(r);
+                    tx.keep_rollout(r, &before);
                 }
             }
             prune(tx);

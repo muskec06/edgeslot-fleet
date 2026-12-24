@@ -1,21 +1,24 @@
-//! One change to many records (faz-39/02): labels of the whole fleet, a
-//! rollout's wave, a bulk action. A file a record, each fsynced under the
-//! store's lock, kept every heartbeat waiting (4 s for 10 000 devices, x86).
-//! Instead the change as a whole is one file, `batches/<n>.json`, durable
-//! before anyone is told, all or nothing; memory has it at once, and the
-//! records are written after the lock ([`crate::store::Store::write_later`]).
-//! When all of them are on disk the file is removed. A server that starts
-//! with one left makes its change again: a device's record says up to which
-//! batch it already has, a new record is made only when it is missing.
+//! What a change writes (faz-39/02, 40/02). A file a record, fsynced under
+//! the store's lock, kept every heartbeat waiting for the disk. Instead a
+//! change is a line for each record, removal or patch of many devices in it,
+//! at the end of a file `batches/<n>.json` (n: its first change), fsynced
+//! after the lock and before anyone is told; changes made at the same time
+//! share the file and the fsync. Memory has the change at once, and the
+//! records are written after that ([`crate::store::Store::write_later`]).
+//! When all of a file's records are on disk it is removed, never a newer one
+//! before an older. A server that starts with some left makes their changes
+//! again, in order: a device's or an action's record says up to which one it
+//! has them, of the other kinds the last whole record wins.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Action;
-use crate::store::{Data, Device, Record};
+use crate::rollouts::Rollout;
+use crate::store::{self, Data, Device, Record};
 
 pub const DIR: &str = "batches";
 
@@ -67,6 +70,7 @@ pub struct Group {
     pub devices: Vec<String>,
 }
 
+/// One line of a file.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Batch {
@@ -76,38 +80,88 @@ pub struct Batch {
     /// New records.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<Action>,
+    /// A record as a whole (kind, id, record); null: removed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<(String, String, serde_json::Value)>,
+    /// A running rollout: all of it but the targets, of which only those
+    /// that changed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rollouts: Vec<Rollout>,
+}
+
+/// A line with one record, or none when it is removed.
+pub fn record_line<T: Record>(seq: u64, id: &str, r: Option<&T>) -> Result<Vec<u8>, String> {
+    #[derive(Serialize)]
+    struct Line<'a, T> {
+        seq: u64,
+        records: [(&'a str, &'a str, Option<&'a T>); 1],
+    }
+    serde_json::to_vec(&Line {
+        seq,
+        records: [(T::KIND, id, r)],
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// A record's kind and id.
 pub type Key = (&'static str, String);
 
 impl Batch {
-    /// Makes the change in memory; answers the records to write. `again`:
-    /// after a restart, some may have been written.
-    pub fn apply(self, data: &mut Data, again: bool) -> Vec<Key> {
+    /// Makes the change in memory; answers the records to write.
+    pub fn apply(self, data: &mut Data) -> Vec<Key> {
+        self.make(data, None)
+    }
+
+    /// After a restart: some of it may be on disk. `mine`: the records
+    /// lines before this one of the same file changed.
+    pub fn again(self, data: &mut Data, mine: &mut HashSet<Key>) -> Vec<Key> {
+        self.make(data, Some(mine))
+    }
+
+    fn make(self, data: &mut Data, mut again: Option<&mut HashSet<Key>>) -> Vec<Key> {
         let mut keys = Vec::new();
-        // Devices this batch changed: several groups may name one.
-        let mut mine: HashSet<&str> = HashSet::new();
         for g in &self.groups {
             for id in &g.devices {
                 let Some(d) = data.devices.get_mut(id) else {
                     continue;
                 };
-                if d.batch < self.seq {
-                    mine.insert(id);
-                    keys.push((Device::KIND, id.clone()));
-                } else if !mine.contains(id.as_str()) {
-                    continue; // its record has it
+                let key = (Device::KIND, id.clone());
+                if let Some(mine) = again.as_deref_mut() {
+                    if d.batch < self.seq {
+                        mine.insert(key.clone());
+                    } else if !mine.contains(&key) {
+                        continue; // its record has it
+                    }
                 }
+                keys.push(key);
                 g.patch.apply(d);
                 d.batch = self.seq;
             }
         }
         for a in self.actions {
             let missing = !data.actions.contains_key(&a.id) && data.devices.contains_key(&a.device);
-            if !again || missing {
+            if again.is_none() || missing {
                 keys.push((Action::KIND, a.id.clone()));
                 data.actions.insert(a.id.clone(), a);
+            }
+        }
+        for (kind, id, v) in self.records {
+            let Some(kind) = store::KINDS.into_iter().find(|k| *k == kind) else {
+                continue;
+            };
+            let key = (kind, id);
+            let mine = again.as_deref_mut();
+            if store::replay(data, &key, v, self.seq, mine) {
+                keys.push(key);
+            }
+        }
+        for mut r in self.rollouts {
+            if let Some(was) = data.rollouts.get_mut(&r.id) {
+                let mut targets = std::mem::take(&mut was.targets);
+                targets.append(&mut r.targets);
+                r.targets = targets;
+                keys.push((Rollout::KIND, r.id.clone()));
+                *was = r;
             }
         }
         keys
@@ -118,22 +172,51 @@ pub fn path(dir: &Path, seq: u64) -> PathBuf {
     dir.join(DIR).join(format!("{seq}.json"))
 }
 
-/// Writes a batch's file: whole, or it is not there. Without `sync` it is
-/// durable only after [`sync`].
-pub fn write(dir: &Path, b: &Batch, sync: bool) -> Result<(), String> {
-    let bytes = serde_json::to_vec(b).map_err(|e| e.to_string())?;
-    let p = path(dir, b.seq);
-    let r = std::fs::File::create(&p).and_then(|mut f| {
-        f.write_all(&bytes)?;
-        if sync {
-            f.sync_all()?;
+/// The file changes are being added to; a line is durable after [`sync`].
+#[derive(Debug)]
+pub struct Open {
+    /// Its first change: its name.
+    pub first: u64,
+    file: std::fs::File,
+    len: u64,
+    /// It may end in half a line: nothing more is added.
+    pub broken: bool,
+}
+
+impl Open {
+    pub fn new(dir: &Path, first: u64, line: &[u8]) -> Result<Open, String> {
+        let p = path(dir, first);
+        let err = |e: std::io::Error| format!("{}: {e}", p.display());
+        let file = std::fs::File::create(&p).map_err(err)?;
+        let mut o = Open {
+            first,
+            file,
+            len: 0,
+            broken: false,
+        };
+        o.add(line).map_err(|e| {
+            let _ = std::fs::remove_file(&p);
+            err(e)
+        })?;
+        Ok(o)
+    }
+
+    /// Whole, or not there.
+    pub fn add(&mut self, line: &[u8]) -> std::io::Result<()> {
+        use std::io::{Error, Seek, SeekFrom};
+        if self.broken {
+            return Err(Error::other("half a line in the file"));
         }
-        Ok(())
-    });
-    r.map_err(|e| {
-        let _ = std::fs::remove_file(&p);
-        format!("{}: {e}", p.display())
-    })
+        let r = self.file.write_all(&[line, b"\n"].concat());
+        if r.is_ok() {
+            self.len += line.len() as u64 + 1;
+        } else {
+            let back = self.file.set_len(self.len);
+            let back = back.and_then(|()| self.file.seek(SeekFrom::Start(self.len)));
+            self.broken = back.is_err();
+        }
+        r
+    }
 }
 
 /// fsyncs a batch's file, if it is still needed.
@@ -145,11 +228,11 @@ pub fn sync(dir: &Path, seq: u64) -> Result<(), String> {
     }
 }
 
-/// The batches left in the folder, oldest first. One that a crash cut short
-/// was confirmed to nobody: it changes nothing, and its file goes with the
-/// others. Files are not touched here: a command may read the folder of a
-/// running server.
-pub fn left(dir: &Path) -> Result<Vec<Batch>, String> {
+/// The changes left in the folder, oldest first, line by line. A line that
+/// a crash cut short was confirmed to nobody, nor was what follows it: it
+/// changes nothing, and the file goes with the others. Files are not
+/// touched here: a command may read the folder of a running server.
+pub fn left(dir: &Path) -> Result<Vec<(u64, Vec<Batch>)>, String> {
     let d = dir.join(DIR);
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     std::fs::create_dir_all(&d).map_err(|e| err(&d, e))?;
@@ -157,41 +240,43 @@ pub fn left(dir: &Path) -> Result<Vec<Batch>, String> {
     for e in std::fs::read_dir(&d).map_err(|e| err(&d, e))? {
         let p = e.map_err(|e| err(&d, e))?.path();
         let name = p.file_name().and_then(|n| n.to_str());
-        let Some(seq) = name
+        let Some(seq): Option<u64> = name
             .and_then(|n| n.strip_suffix(".json"))
             .and_then(|n| n.parse().ok())
         else {
             continue;
         };
-        let b = match std::fs::read(&p) {
+        let bytes = match std::fs::read(&p) {
             Ok(b) => b,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(err(&p, e)),
         };
-        all.push(match serde_json::from_slice::<Batch>(&b) {
-            Ok(b) if b.seq == seq => b,
-            _ => Batch {
-                seq,
-                ..Batch::default()
-            },
-        });
+        let mut last = 0;
+        let lines = bytes
+            .split(|b| *b == b'\n')
+            .map_while(|l| serde_json::from_slice::<Batch>(l).ok())
+            .take_while(|b| b.seq >= seq.max(std::mem::replace(&mut last, b.seq)))
+            .collect();
+        all.push((seq, lines));
     }
-    all.sort_by_key(|b| b.seq);
+    all.sort_by_key(|b| b.0);
     Ok(all)
 }
 
 /// Which batches' files are still needed.
 #[derive(Default)]
 pub struct Owed {
-    files: BTreeSet<u64>,
+    /// The first change of each and its last.
+    files: BTreeMap<u64, u64>,
     /// A record not on disk as memory has it: its oldest and its newest
     /// batch the disk lacks.
     records: HashMap<Key, (u64, u64)>,
 }
 
 impl Owed {
-    pub fn add(&mut self, seq: u64, keys: &[Key]) {
-        self.files.insert(seq);
+    /// Change `seq`, in the file that begins with `first`.
+    pub fn add(&mut self, first: u64, seq: u64, keys: &[Key]) {
+        self.files.insert(first, seq);
         for k in keys {
             self.records.entry(k.clone()).or_insert((seq, seq)).1 = seq;
         }
@@ -226,13 +311,13 @@ impl Owed {
         let first = self.records.values().map(|o| o.0).min();
         self.files
             .iter()
-            .copied()
-            .filter(|s| first.map_or(true, |f| *s < f))
+            .filter(|(_, last)| first.map_or(true, |f| **last < f))
+            .map(|(s, _)| *s)
             .collect()
     }
 
     pub fn forget(&mut self, seqs: &[u64]) {
-        self.files.retain(|s| !seqs.contains(s));
+        self.files.retain(|s, _| !seqs.contains(s));
     }
 }
 
@@ -312,7 +397,7 @@ mod tests {
             ])
         })
         .unwrap();
-        // Later changes to single records, written at once.
+        // Later changes to single records.
         s.update(|tx| {
             let mut d = tx.data.devices["d1"].clone();
             d.labels.insert("a".into(), "newer".into());
@@ -321,7 +406,7 @@ mod tests {
             tx.put(action("x1", "d1", "done")).unwrap();
             tx.remove::<Device>("d2").unwrap();
         });
-        assert_eq!(files(&dir), 3);
+        assert_eq!(files(&dir), 1);
         assert_eq!(crate::store::take_unsettled(), None);
         // Killed here: another start makes the rest.
         for _ in 0..2 {
@@ -334,9 +419,9 @@ mod tests {
                 assert_eq!(d.devices["d0"].pins["meter"], "2");
                 assert!(d.devices["d1"].pins.is_empty() && d.devices["d3"].pins.is_empty());
                 assert!(!d.devices.contains_key("d2"));
-                assert_eq!(d.actions.keys().collect::<Vec<_>>(), ["x1"]);
+                assert_eq!(d.actions.keys().collect::<Vec<_>>(), ["x1", "x2"]);
                 assert_eq!(d.actions["x1"].state, "done");
-                assert_eq!(d.batch, 3);
+                assert_eq!(d.batch, 4);
             });
         }
         // Started for good: written, the files go, the numbers go on.
@@ -348,21 +433,21 @@ mod tests {
         drop(s);
         let s = Store::open(&dir).unwrap();
         assert_eq!(label(&s, "d0", "b").as_deref(), Some("2"));
-        assert_eq!(s.read(|d| d.batch), 4);
+        assert_eq!(s.read(|d| d.batch), 5);
         s.flush();
         let s = Store::open(&dir).unwrap();
-        assert_eq!(s.read(|d| d.batch), 4);
+        assert_eq!(s.read(|d| d.batch), 5);
         assert_eq!(files(&dir), 0);
         // Half a file: nobody was told, nothing of it is made.
         s.writes_later();
         s.update(|tx| tx.patch(set("c", "3", all(2)))).unwrap();
-        let p = path(&dir, 5);
+        let p = path(&dir, 6);
         let whole = std::fs::read(&p).unwrap();
         for cut in [0, whole.len() / 2] {
             std::fs::write(&p, &whole[..cut]).unwrap();
             let s = Store::open(&dir).unwrap();
             assert_eq!(label(&s, "d0", "c"), None);
-            assert_eq!((s.read(|d| d.batch), files(&dir)), (5, 1));
+            assert_eq!((s.read(|d| d.batch), files(&dir)), (6, 1));
         }
         Store::open(&dir).unwrap().flush();
         assert_eq!(files(&dir), 0);
@@ -398,9 +483,9 @@ mod tests {
     fn a_batch_is_kept_until_its_last_record_is_written() {
         let k = |i: usize| (Device::KIND, format!("d{i}"));
         let mut o = Owed::default();
-        o.add(1, &[k(0), k(1)]);
-        o.add(2, &[k(1), k(2)]);
-        o.add(3, &[]);
+        o.add(1, 1, &[k(0), k(1)]);
+        o.add(2, 2, &[k(1), k(2)]);
+        o.add(3, 3, &[]);
         assert!(o.done().is_empty());
         // Written as it was before the second batch.
         o.written(&k(1), 1);

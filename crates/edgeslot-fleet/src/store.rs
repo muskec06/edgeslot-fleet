@@ -1,10 +1,13 @@
 //! Persistent state: one JSON file per record under `<data>/<kind>/<id>.json`
 //! (D-138), loaded into memory at start, written atomically (temporary file,
-//! fsync, rename, the folder's fsync) on every change, plus an append-only event log
-//! (`<data>/events.jsonl`) of which the newest entries stay in memory.
+//! fsync, rename), plus an append-only event log (`<data>/events.jsonl`) of
+//! which the newest entries stay in memory.
 //!
-//! Every change goes through [`Store::update`] under one lock, so the files
-//! and the memory always agree and writes never interleave.
+//! Every change goes through [`Store::update`] under one lock. Nothing is
+//! fsynced under it (faz-40/02): a running server writes the change to its
+//! journal ([`crate::journal`]), fsyncs that once the lock is free and only
+//! then answers; the records' own files follow. A command without a server
+//! writes the files directly.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
@@ -13,7 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::actions::Action;
-use crate::journal::{Batch, Group, Key, Owed};
+use crate::journal::{Batch, Group, Key, Open, Owed};
+use crate::rollouts::Rollout;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -234,7 +238,12 @@ pub struct Data {
     pub missed: u64,
     log_failing: bool,
     /// Records of [`Tx::keep`] that are in memory only.
-    unsaved: BTreeMap<(&'static str, String), Vec<u8>>,
+    unsaved: std::collections::BTreeSet<Key>,
+    /// The journal's file for the next changes.
+    journal: Option<Open>,
+    /// Event logs moved away and not fsynced since; shared with
+    /// [`Settle`].
+    rotated: Rotated,
     /// Size at which the event log rotates; 0: [`EVENTS_MAX_BYTES`].
     pub events_max: u64,
     /// Fleet counts sampled by the server's tick, newest last (memory only).
@@ -284,10 +293,12 @@ pub trait Record: Serialize + DeserializeOwned {
     const KIND: &'static str;
     fn id(&self) -> &str;
     fn table(d: &mut Data) -> &mut BTreeMap<String, Self>;
-    /// Up to which batch the record is current.
-    fn batch(&self) -> u64 {
-        u64::MAX
+    /// Up to which change of the journal the record is current, for the
+    /// kinds that note it.
+    fn stamp(&self) -> Option<u64> {
+        None
     }
+    fn set_stamp(&mut self, _seq: u64) {}
 }
 
 impl Record for Token {
@@ -318,8 +329,11 @@ impl Record for Device {
     fn table(d: &mut Data) -> &mut BTreeMap<String, Self> {
         &mut d.devices
     }
-    fn batch(&self) -> u64 {
-        self.batch
+    fn stamp(&self) -> Option<u64> {
+        Some(self.batch)
+    }
+    fn set_stamp(&mut self, seq: u64) {
+        self.batch = seq;
     }
 }
 
@@ -364,6 +378,8 @@ pub fn event_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Rotates the event files; answers how many lines left with the oldest.
+/// The caller sees to it that the part moved away and the folder are
+/// fsynced.
 fn rotate(dir: &Path) -> std::io::Result<u64> {
     let old = dir.join(format!("events.{EVENTS_KEEP}.jsonl"));
     let gone = lines_in(&old);
@@ -377,9 +393,8 @@ fn rotate(dir: &Path) -> std::io::Result<u64> {
             fs::rename(&from, dir.join(format!("events.{}.jsonl", k + 1)))?;
         }
     }
-    File::open(dir.join(EVENTS_FILE))?.sync_all()?;
     fs::rename(dir.join(EVENTS_FILE), dir.join("events.1.jsonl"))?;
-    File::open(dir)?.sync_all()?;
+    File::create(dir.join(EVENTS_FILE))?;
     Ok(gone)
 }
 
@@ -429,8 +444,58 @@ pub struct Tx<'a> {
     events: bool,
     durable_event: bool,
     /// Batches still to be fsynced, and their records.
-    batches: Vec<u64>,
+    /// The change's number once a line of it is in the journal.
+    seq: Option<u64>,
+    /// The records its lines change.
     queue: Vec<Key>,
+}
+
+/// `$e` with `$t` standing for the record type of folder `$kind`.
+macro_rules! by_kind {
+    ($kind:expr, $t:ident => $e:expr) => {
+        by_kind!($kind, $t => $e, Token, crate::users::User, EnrollToken, Device, Rollout,
+            crate::configs::ConfigSet, crate::alerts::AlertRule, crate::alerts::Alert, Action,
+            crate::windows::Window, crate::actions::Bulk, crate::monthly::Frozen)
+    };
+    ($kind:expr, $t:ident => $e:expr, $($r:ty),+) => {
+        match $kind {
+            $(<$r as Record>::KIND => { type $t = $r; Some($e) })+
+            _ => None,
+        }
+    };
+}
+
+/// Makes a journal's record change again; false: the record has it already,
+/// or a later one.
+pub(crate) fn replay(
+    data: &mut Data,
+    key: &Key,
+    v: serde_json::Value,
+    seq: u64,
+    mine: Option<&mut std::collections::HashSet<Key>>,
+) -> bool {
+    by_kind!(key.0, T => {
+        let t = T::table(data);
+        let newer = t.get(&key.1).and_then(Record::stamp).is_some_and(|s| s >= seq);
+        if newer && mine.as_ref().is_some_and(|m| !m.contains(key)) {
+            return false;
+        }
+        if let Some(m) = mine {
+            m.insert(key.clone());
+        }
+        if v.is_null() {
+            t.remove(&key.1);
+        } else {
+            match serde_json::from_value::<T>(v) {
+                Ok(r) => { t.insert(key.1.clone(), r); }
+                Err(e) => {
+                    eprintln!("edgeslot-fleet: change {seq}: {}/{}: {e}", key.0, key.1);
+                    return false;
+                }
+            }
+        }
+    })
+    .is_some()
 }
 
 fn record_bytes<T: Record>(r: &T) -> Result<Vec<u8>, String> {
@@ -461,8 +526,11 @@ pub fn sync_dir(dir: &Path) -> Result<(), String> {
 /// record's rename or removal needs its folder fsynced, an event its file.
 /// Changes are made under the store's lock, then made durable after it and
 /// before anyone is told; those waiting at the same time share one round.
+type Rotated = std::sync::Arc<Mutex<Vec<File>>>;
+
 #[derive(Default)]
 struct Settle {
+    rotated: Rotated,
     want: Mutex<Unsettled>,
     /// The last ticket whose changes are durable.
     done: Mutex<u64>,
@@ -474,8 +542,8 @@ struct Unsettled {
     /// Folders below the data folder; "" is that folder itself.
     dirs: std::collections::BTreeSet<&'static str>,
     events: bool,
-    /// Batches whose file is written but not fsynced.
-    batches: Vec<u64>,
+    /// The journal's files written to since their last fsync.
+    batches: std::collections::BTreeSet<u64>,
 }
 
 impl Settle {
@@ -495,6 +563,10 @@ impl Settle {
     /// Returns when the changes up to `ticket` are durable. A failure is
     /// tried again with the next change.
     fn settle(&self, dir: &Path, ticket: u64) -> Result<(), String> {
+        crate::http::waiting(|| self.settle_now(dir, ticket))
+    }
+
+    fn settle_now(&self, dir: &Path, ticket: u64) -> Result<(), String> {
         let mut done = self.done.lock().unwrap_or_else(|p| p.into_inner());
         if *done >= ticket {
             return Ok(());
@@ -513,7 +585,7 @@ impl Settle {
                 crate::journal::sync(dir, *s)?;
             }
             if now.events {
-                sync_events(dir)?;
+                sync_events(dir, &self.rotated)?;
             }
             for d in &now.dirs {
                 sync_dir(&dir.join(d))?;
@@ -533,13 +605,21 @@ impl Settle {
     }
 }
 
-fn sync_events(dir: &Path) -> Result<(), String> {
+fn sync_events(dir: &Path, rotated: &Rotated) -> Result<(), String> {
     let p = dir.join(EVENTS_FILE);
+    let err = |e: std::io::Error| format!("{}: {e}", p.display());
     match File::open(&p).and_then(|f| f.sync_all()) {
-        // Rotated away just now: that synced it.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        r => r.map_err(|e| format!("{}: {e}", p.display())),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(err(e)),
+        _ => {}
     }
+    // After that: when it was moved away meanwhile, it is among these.
+    let list = || rotated.lock().unwrap_or_else(|p| p.into_inner());
+    let old = std::mem::take(&mut *list());
+    if let Err(e) = old.iter().try_for_each(File::sync_all) {
+        list().extend(old);
+        return Err(err(e));
+    }
+    Ok(())
 }
 
 /// Replaces a file whole; durable once its folder is fsynced.
@@ -563,10 +643,10 @@ const UNWRITTEN_MAX: usize = 10_000;
 
 /// Appends the lines that wait, all or none: half a line would break the
 /// chain for good. While they cannot be written they wait in memory, in
-/// order, and the chain already counts them.
-fn write_events(dir: &Path, d: &mut Data) {
+/// order, and the chain already counts them. True: the log was rotated.
+fn write_events(dir: &Path, d: &mut Data) -> bool {
     if d.unwritten.is_empty() {
-        return;
+        return false;
     }
     let p = dir.join(EVENTS_FILE);
     let text: String = d.unwritten.iter().map(String::as_str).collect();
@@ -592,7 +672,7 @@ fn write_events(dir: &Path, d: &mut Data) {
                 );
             }
             d.log_failing = true;
-            return;
+            return false;
         }
     };
     d.unwritten.clear();
@@ -604,11 +684,19 @@ fn write_events(dir: &Path, d: &mut Data) {
         m => m,
     };
     if len > max {
-        match rotate(dir) {
+        let r = File::open(&p).and_then(|f| {
+            let mut old = d.rotated.lock().unwrap_or_else(|p| p.into_inner());
+            old.push(f);
+            drop(old);
+            rotate(dir)
+        });
+        match r {
             Ok(gone) => d.event_lines = d.event_lines.saturating_sub(gone),
             Err(e) => eprintln!("edgeslot-fleet: {}: {e}", p.display()),
         }
+        return true;
     }
+    false
 }
 
 thread_local! {
@@ -663,7 +751,9 @@ struct Later {
     /// written at once, under the lock.
     on: bool,
     queue: VecDeque<Key>,
-    /// The ones in `queue` still to be written: a record written meanwhile
+    /// The ones a file of the journal waits for: before the others.
+    first: VecDeque<Key>,
+    /// The ones in the two still to be written: a record written meanwhile
     /// for another reason, or removed, leaves it.
     waiting: std::collections::HashSet<Key>,
     /// The one being written now.
@@ -671,9 +761,21 @@ struct Later {
     /// The last write failed; said once.
     failing: bool,
     owed: Owed,
+    /// Folders with a file written or removed since the last fsync.
+    dirs: std::collections::BTreeSet<&'static str>,
 }
 
 impl Later {
+    /// `keys` that a journal's file waits for, already in `owed`.
+    fn wait_first(&mut self, keys: Vec<Key>) {
+        for k in keys {
+            // Queued among the others it is there twice: the second time
+            // it no longer waits.
+            self.waiting.insert(k.clone());
+            self.first.push_back(k);
+        }
+    }
+
     fn wait_for(&mut self, keys: Vec<Key>) {
         for k in keys {
             if self.waiting.insert(k.clone()) {
@@ -682,6 +784,12 @@ impl Later {
         }
     }
 }
+
+/// Encodes a record, without the store's lock.
+type Bytes = Box<dyn FnOnce() -> Result<Vec<u8>, String> + Send>;
+
+/// How long the records are written when the server ends.
+const FLUSH_MAX: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The queue of [`Tx::put_later`]. Its lock is taken after the store's,
 /// never the other way round.
@@ -721,9 +829,15 @@ impl Store {
     /// it on a thread of its own.
     pub fn write_later(&self) {
         self.backlog.lock().on = true;
+        let mut dropped = std::time::Instant::now();
         loop {
-            if !self.write_next() {
+            let more = self.write_next();
+            // On a slow disk there is always one more.
+            if !more || dropped.elapsed() >= RELOAD_EVERY {
                 self.drop_batches();
+                dropped = std::time::Instant::now();
+            }
+            if !more {
                 let g = self.backlog.lock();
                 if g.waiting.is_empty() {
                     drop(self.backlog.wait(g));
@@ -743,13 +857,28 @@ impl Store {
         let Some((key, batch, bytes)) = self.take_next() else {
             return false;
         };
+        // Queued before (by a heartbeat), it may have a change that is not
+        // durable yet: a power cut would leave that on some of its devices.
+        if self.backlog.lock().owed.has(&key) {
+            let ticket = self.settle.want().ticket;
+            let _ = self.settle.settle(&self.dir, ticket);
+        }
         let path = self.dir.join(key.0).join(format!("{}.json", key.1));
-        let r = bytes.and_then(|b| write_whole(&path, &b));
+        let r = match bytes {
+            Some(b) => b().and_then(|b| write_whole(&path, &b)),
+            None => match fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    Err(format!("{}: {e}", path.display()))
+                }
+                _ => Ok(()),
+            },
+        };
         let mut g = self.backlog.lock();
         g.busy = None;
         match &r {
             Ok(()) => {
                 g.owed.written(&key, batch);
+                g.dirs.insert(key.0);
                 g.failing = false;
             }
             // Memory has it; the device's next write tries again. What a
@@ -779,11 +908,24 @@ impl Store {
 
     /// Removes the files of the batches whose records are all on disk.
     fn drop_batches(&self) {
-        let done = self.backlog.lock().owed.done();
-        if done.is_empty() {
-            return;
-        }
-        let r = [Device::KIND, Action::KIND]
+        let (done, dirs) = {
+            // The next change begins a new file, or this one would never go.
+            let mut data = self.data.lock().unwrap_or_else(|p| p.into_inner());
+            let mut g = self.backlog.lock();
+            let done = g.owed.done();
+            if done.is_empty() {
+                return;
+            }
+            if data
+                .journal
+                .as_ref()
+                .is_some_and(|o| done.contains(&o.first))
+            {
+                data.journal = None;
+            }
+            (done, std::mem::take(&mut g.dirs))
+        };
+        let r = dirs
             .iter()
             .try_for_each(|k| sync_dir(&self.dir.join(k)))
             .and_then(|()| {
@@ -800,50 +942,58 @@ impl Store {
             });
         match r {
             Ok(()) => self.backlog.lock().owed.forget(&done),
-            Err(e) => eprintln!("edgeslot-fleet: {e}"),
+            Err(e) => {
+                eprintln!("edgeslot-fleet: {e}");
+                self.backlog.lock().dirs.extend(dirs);
+            }
         }
     }
 
     /// The next queued record as it is now and up to which batch, marked as
     /// being written while the store's lock is held: a change made after
     /// this waits for it.
-    fn take_next(&self) -> Option<(Key, u64, Result<Vec<u8>, String>)> {
-        let data = self.data.lock().unwrap_or_else(|p| p.into_inner());
+    fn take_next(&self) -> Option<(Key, u64, Option<Bytes>)> {
+        let mut data = self.data.lock().unwrap_or_else(|p| p.into_inner());
         let mut g = self.backlog.lock();
         while g.busy.is_some() {
             // Another writer (a flush beside the thread): one at a time.
             g = self.backlog.wait(g);
         }
         loop {
-            let key = g.queue.pop_front()?;
+            let key = match g.first.pop_front() {
+                Some(k) => k,
+                None => g.queue.pop_front()?,
+            };
             if !g.waiting.remove(&key) {
                 continue;
             }
-            let (batch, bytes) = if key.0 == Action::KIND {
-                match data.actions.get(&key.1) {
-                    Some(a) => (a.batch(), record_bytes(a)),
-                    None => continue,
-                }
-            } else {
-                match data.devices.get(&key.1) {
-                    Some(d) => (d.batch(), record_bytes(d)),
-                    None => continue,
-                }
-            };
+            // A copy: a rollout to the whole fleet takes its time to encode.
+            // None: the record was removed.
+            let bytes = by_kind!(key.0, T => {
+                let r = T::table(&mut data).get(&key.1).cloned();
+                r.map(|r| Box::new(move || record_bytes(&r)) as Bytes)
+            })
+            .flatten();
             g.busy = Some(key.clone());
-            return Some((key, batch, bytes));
+            return Some((key, data.batch, bytes));
         }
     }
 
-    /// Writes what is queued now (before the server ends).
+    /// Writes what is queued now (before the server ends). What takes
+    /// longer than [`FLUSH_MAX`] the next start does: the journal has it.
     pub fn flush(&self) {
-        while self.write_next() {}
+        let start = std::time::Instant::now();
+        while start.elapsed() < FLUSH_MAX && self.write_next() {}
         let mut g = self.backlog.lock();
         while g.busy.is_some() {
             g = self.backlog.wait(g);
         }
+        let left = g.waiting.len();
         drop(g);
         self.drop_batches();
+        if left > 0 && start.elapsed() >= FLUSH_MAX {
+            eprintln!("edgeslot-fleet: {left} records are not in their files yet; the next start writes them (batches/)");
+        }
     }
 
     /// Records waiting to be written, and writes that failed since
@@ -876,20 +1026,31 @@ impl Store {
         load_events(dir, &mut d);
         let backlog = Backlog::default();
         d.batch = d.devices.values().map(|x| x.batch).max().unwrap_or(0);
-        for b in crate::journal::left(dir)? {
-            let seq = b.seq;
-            d.batch = d.batch.max(seq);
-            let keys = b.apply(&mut d, true);
+        for (seq, lines) in crate::journal::left(dir)? {
+            let mut last = seq;
+            let mut mine = Default::default();
+            let mut keys = Vec::new();
+            for b in lines {
+                if b.seq != std::mem::replace(&mut last, b.seq) {
+                    mine = Default::default();
+                }
+                keys.extend(b.again(&mut d, &mut mine));
+            }
+            d.batch = d.batch.max(last);
             let mut g = backlog.lock();
-            g.owed.add(seq, &keys);
-            g.wait_for(keys);
+            g.owed.add(seq, last, &keys);
+            g.wait_first(keys);
         }
+        let settle = Settle {
+            rotated: std::sync::Arc::clone(&d.rotated),
+            ..Settle::default()
+        };
         Ok(Store {
             dir: dir.to_path_buf(),
             data: Mutex::new(d),
             on_put: Default::default(),
             backlog,
-            settle: Default::default(),
+            settle,
             reloaded: Default::default(),
         })
     }
@@ -962,7 +1123,7 @@ impl Store {
         if waiting > 0 {
             return Err(format!("{waiting} events wait for disk space"));
         }
-        sync_events(&self.dir)
+        sync_events(&self.dir, &self.settle.rotated)
     }
 }
 
@@ -1096,7 +1257,19 @@ impl Store {
         let mut d = self.data.lock().unwrap_or_else(|p| p.into_inner());
         let mut fresh = Data::default();
         load::<T>(&self.dir, &mut fresh)?;
-        *T::table(&mut d) = std::mem::take(T::table(&mut fresh));
+        let mut fresh = std::mem::take(T::table(&mut fresh));
+        // What memory has and the files not yet.
+        let owed = self.backlog.lock();
+        for (kind, id) in owed.owed.records().chain(&d.unsaved.clone()) {
+            if *kind == T::KIND {
+                match T::table(&mut d).remove(id) {
+                    Some(r) => fresh.insert(id.clone(), r),
+                    None => fresh.remove(id),
+                };
+            }
+        }
+        drop(owed);
+        *T::table(&mut d) = fresh;
         Ok(true)
     }
 
@@ -1115,18 +1288,23 @@ impl Store {
             dirs: Default::default(),
             events: false,
             durable_event: false,
-            batches: Vec::new(),
+            seq: None,
             queue: Vec::new(),
         };
         let r = f(&mut tx);
         let touched = std::mem::take(&mut tx.touched);
-        let durable = !tx.dirs.is_empty() || tx.durable_event;
+        let durable = !tx.dirs.is_empty() || tx.durable_event || tx.seq.is_some();
         // Someone's own event that is still in memory only.
         let waits = tx.durable_event
             && !(tx.data.unwritten.is_empty() && tx.data.missed == 0 && tx.data.unsaved.is_empty());
         let queue = std::mem::take(&mut tx.queue);
-        if !tx.batches.is_empty() {
-            self.settle.want().batches.append(&mut tx.batches);
+        if let Some(seq) = tx.seq {
+            let first = tx.data.journal.as_ref().map_or(seq, |o| o.first);
+            self.backlog.lock().owed.add(first, seq, &queue);
+            self.settle.want().batches.insert(first);
+        }
+        if tx.data.journal.as_ref().is_some_and(|o| o.broken) {
+            tx.data.journal = None;
         }
         let ticket = durable.then(|| self.settle.note(&tx.dirs, tx.events));
         drop(tx);
@@ -1143,7 +1321,7 @@ impl Store {
         if !queue.is_empty() {
             // Only now, or a power cut could leave a batch on some of its
             // devices. When the file could not be made durable, the more so.
-            self.backlog.lock().wait_for(queue);
+            self.backlog.lock().wait_first(queue);
             self.backlog.news.notify_all();
         }
         if failed.is_some() {
@@ -1164,7 +1342,7 @@ impl Store {
             let mut g = self.backlog.lock();
             if g.on && g.waiting.is_empty() && g.busy.is_none() && !g.owed.none() {
                 let keys: Vec<Key> = g.owed.records().cloned().collect();
-                g.wait_for(keys);
+                g.wait_first(keys);
                 drop(g);
                 self.backlog.news.notify_all();
             }
@@ -1176,7 +1354,9 @@ impl Store {
             }
         }
         self.update(|tx| {
-            write_events(tx.dir, &mut tx.data);
+            if write_events(tx.dir, &mut tx.data) {
+                tx.dirs.insert("");
+            }
             tx.events = true;
             tx.dirs.insert("");
             if tx.data.unwritten.is_empty() && tx.data.missed > 0 {
@@ -1188,20 +1368,18 @@ impl Store {
                     format!("{n} events were not recorded: the disk was full"),
                 );
             }
-            while let Some(((kind, id), bytes)) = tx.data.unsaved.pop_first() {
-                // A device's record may have changed since (its heartbeats).
-                let bytes = match tx.data.devices.get(&id).filter(|_| kind == Device::KIND) {
-                    Some(d) => {
-                        tx.backlog.claim(&(kind, id.clone()));
-                        record_bytes(d).unwrap_or(bytes)
+            while let Some(key) = tx.data.unsaved.first().cloned() {
+                // As it is now: a device's may have changed since.
+                let put = by_kind!(key.0, T => {
+                    match T::table(&mut tx.data).get(&key.1).cloned() {
+                        Some(r) => tx.put(r),
+                        None => Ok(()),
                     }
-                    None => bytes,
-                };
-                if write_whole(&tx.dir.join(kind).join(format!("{id}.json")), &bytes).is_err() {
-                    tx.data.unsaved.insert((kind, id), bytes);
+                });
+                if put.is_some_and(|r| r.is_err()) {
                     break;
                 }
-                tx.dirs.insert(kind);
+                tx.data.unsaved.remove(&key);
             }
         });
         // Nobody waits for an answer here.
@@ -1421,20 +1599,50 @@ pub(crate) fn let_others_in() {
 pub const BACKUP_CHUNK: usize = 256;
 
 impl Tx<'_> {
-    /// Writes a record to disk, then to memory.
-    pub fn put<T: Record>(&mut self, r: T) -> Result<(), String> {
+    /// The number a change's next line has.
+    fn seq(&self) -> u64 {
+        self.seq.unwrap_or(self.data.batch + 1)
+    }
+
+    /// Writes one line of this change to the journal; on an error it is
+    /// as if it had not been asked for.
+    fn line(&mut self, line: &[u8]) -> Result<(), String> {
+        let seq = self.seq();
+        match &mut self.data.journal {
+            Some(o) => o.add(line).map_err(|e| format!("change {seq}: {e}"))?,
+            None => {
+                self.data.journal = Some(Open::new(self.dir, seq, line)?);
+                self.dirs.insert(crate::journal::DIR);
+            }
+        }
+        self.data.batch = seq;
+        self.seq = Some(seq);
+        Ok(())
+    }
+
+    /// Writes a record, then changes memory. Durable when
+    /// [`Store::update`] returns.
+    pub fn put<T: Record>(&mut self, mut r: T) -> Result<(), String> {
         let id = r.id().to_string();
         if !valid_id(&id) {
             return Err(format!("bad id {id:?}"));
         }
-        let bytes = record_bytes(&r)?;
         let key = (T::KIND, id.clone());
-        self.backlog.claim(&key);
-        write_whole(&self.dir.join(T::KIND).join(format!("{id}.json")), &bytes)?;
-        self.backlog.lock().owed.written(&key, r.batch());
-        self.dirs.insert(T::KIND);
-        self.data.unsaved.remove(&(T::KIND, id.clone()));
-        self.touched.push((T::KIND, id.clone()));
+        if self.backlog.lock().on {
+            let seq = self.seq();
+            r.set_stamp(seq);
+            self.line(&crate::journal::record_line(seq, &id, Some(&r))?)?;
+            self.queue.push(key.clone());
+        } else {
+            let bytes = record_bytes(&r)?;
+            self.backlog.claim(&key);
+            write_whole(&self.dir.join(T::KIND).join(format!("{id}.json")), &bytes)?;
+            let has = r.stamp().unwrap_or(u64::MAX);
+            self.backlog.lock().owed.written(&key, has);
+            self.dirs.insert(T::KIND);
+        }
+        self.data.unsaved.remove(&key);
+        self.touched.push(key);
         T::table(&mut self.data).insert(id, r);
         Ok(())
     }
@@ -1443,15 +1651,53 @@ impl Tx<'_> {
     /// expiry): when the disk is full memory has it all the same and the
     /// disk gets it later, or the server would notice it anew each second.
     pub fn keep<T: Record + Clone>(&mut self, r: T) {
-        let id = r.id().to_string();
-        let bytes = record_bytes(&r);
-        if self.put(r.clone()).is_err() && valid_id(&id) {
-            if let Ok(b) = bytes {
-                self.data.unsaved.insert((T::KIND, id.clone()), b);
-                self.touched.push((T::KIND, id.clone()));
-                T::table(&mut self.data).insert(id, r);
-            }
+        if self.put(r.clone()).is_err() {
+            self.unsaved(r);
         }
+    }
+
+    fn unsaved<T: Record>(&mut self, r: T) {
+        let id = r.id().to_string();
+        if valid_id(&id) {
+            self.data.unsaved.insert((T::KIND, id.clone()));
+            self.touched.push((T::KIND, id.clone()));
+            T::table(&mut self.data).insert(id, r);
+        }
+    }
+
+    /// [`Tx::keep`] for a running rollout, `was` before: the journal gets
+    /// the targets that changed, not all of the fleet each second.
+    pub fn keep_rollout(&mut self, mut r: Rollout, was: &Rollout) {
+        let whole = self.data.unsaved.contains(&(Rollout::KIND, r.id.clone()))
+            || !self.data.rollouts.contains_key(&r.id);
+        if whole || !self.backlog.lock().on {
+            return self.keep(r);
+        }
+        let all = std::mem::take(&mut r.targets);
+        r.targets = all
+            .iter()
+            .filter(|(id, t)| was.targets.get(*id) != Some(*t))
+            .map(|(id, t)| (id.clone(), t.clone()))
+            .collect();
+        let b = Batch {
+            seq: self.seq(),
+            rollouts: vec![r],
+            ..Batch::default()
+        };
+        let line = serde_json::to_vec(&b).map_err(|e| e.to_string());
+        let ok = line.and_then(|l| self.line(&l));
+        let Some(mut r) = b.rollouts.into_iter().next() else {
+            return;
+        };
+        r.targets = all;
+        if ok.is_err() {
+            return self.unsaved(r);
+        }
+        let key = (Rollout::KIND, r.id.clone());
+        self.queue.push(key.clone());
+        self.data.unsaved.remove(&key);
+        self.touched.push(key);
+        self.data.rollouts.insert(r.id.clone(), r);
     }
 
     /// A device record that only repeats what the device itself reported
@@ -1490,40 +1736,26 @@ impl Tx<'_> {
     }
 
     /// Changes many devices as one: in memory at once, durable as a whole
-    /// when [`Store::update`] returns (its fsync is after the lock, see
-    /// [`Settle`]), the records written after that. On an error nothing is
-    /// changed.
+    /// when [`Store::update`] returns. On an error nothing is changed. What
+    /// is put after it in the same change is not durable without it.
     pub fn patch(&mut self, groups: Vec<Group>) -> Result<(), String> {
-        let b = Batch {
+        self.batch(Batch {
             groups,
             ..Batch::default()
-        };
-        self.batch(b, false)
-    }
-
-    /// [`Tx::patch`], durable before this returns: for a record written
-    /// after it that relies on it.
-    pub fn patch_first(&mut self, groups: Vec<Group>) -> Result<(), String> {
-        let b = Batch {
-            groups,
-            ..Batch::default()
-        };
-        self.batch(b, true)
+        })
     }
 
     /// The same for many new actions.
     pub fn add_actions(&mut self, actions: Vec<Action>) -> Result<(), String> {
-        let b = Batch {
+        self.batch(Batch {
             actions,
             ..Batch::default()
-        };
-        self.batch(b, false)
+        })
     }
 
-    fn batch(&mut self, mut b: Batch, sync: bool) -> Result<(), String> {
+    fn batch(&mut self, mut b: Batch) -> Result<(), String> {
         let n = b.actions.len() + b.groups.iter().map(|g| g.devices.len()).sum::<usize>();
-        // Without the writer's thread (a command, a test), or for one:
-        // a file each.
+        // Without the writer's thread (a command, a test), or for one.
         if n < 2 || !self.backlog.lock().on {
             for g in b.groups {
                 for id in &g.devices {
@@ -1535,25 +1767,12 @@ impl Tx<'_> {
             }
             return b.actions.into_iter().try_for_each(|a| self.put(a));
         }
-        b.seq = self.data.batch + 1;
-        crate::journal::write(self.dir, &b, sync)?;
-        self.data.batch = b.seq;
-        self.dirs.insert(crate::journal::DIR);
-        let seq = b.seq;
-        let keys = b.apply(&mut self.data, false);
+        b.seq = self.seq();
+        self.line(&serde_json::to_vec(&b).map_err(|e| e.to_string())?)?;
+        let keys = b.apply(&mut self.data);
         self.touched.extend(keys.iter().cloned());
-        self.backlog.lock().owed.add(seq, &keys);
-        if !sync {
-            self.batches.push(seq);
-        }
         self.queue.extend(keys);
         Ok(())
-    }
-
-    /// Whether a batch's file is left: a new record of it that is removed
-    /// now would come back after a crash.
-    pub fn batch_left(&self) -> bool {
-        !self.backlog.lock().owed.none()
     }
 
     pub fn remove<T: Record>(&mut self, id: &str) -> Result<Option<T>, String> {
@@ -1561,16 +1780,32 @@ impl Tx<'_> {
             return Ok(None);
         }
         let key = (T::KIND, id.to_string());
-        self.backlog.claim(&key);
-        let p = self.dir.join(T::KIND).join(format!("{id}.json"));
-        match fs::remove_file(&p) {
-            Ok(()) => {
-                self.dirs.insert(T::KIND);
+        let on = self.backlog.lock().on;
+        let line = if on {
+            crate::journal::record_line::<T>(self.seq(), id, None).and_then(|l| self.line(&l))
+        } else {
+            Err(String::new())
+        };
+        match line {
+            Ok(()) => self.queue.push(key.clone()),
+            // On a full disk a removal still works, unless the journal has
+            // changes that would bring the record back.
+            Err(e) if on && !(self.queue.is_empty() && self.backlog.lock().owed.none()) => {
+                return Err(e)
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("{}: {e}", p.display())),
+            Err(_) => {
+                self.backlog.claim(&key);
+                let p = self.dir.join(T::KIND).join(format!("{id}.json"));
+                match fs::remove_file(&p) {
+                    Ok(()) => {
+                        self.dirs.insert(T::KIND);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(format!("{}: {e}", p.display())),
+                }
+                self.backlog.lock().owed.written(&key, u64::MAX);
+            }
         }
-        self.backlog.lock().owed.written(&key, u64::MAX);
         self.data.unsaved.remove(&key);
         Ok(T::table(&mut self.data).remove(id))
     }
@@ -1632,7 +1867,9 @@ impl Tx<'_> {
             self.data.last_event = edgeslot_tool::audit::line_hash(&line);
             self.data.event_lines += 1;
             self.data.unwritten.push_back(line + "\n");
-            write_events(self.dir, &mut self.data);
+            if write_events(self.dir, &mut self.data) {
+                self.dirs.insert("");
+            }
         }
         self.data.events.push_back(e);
         if self.data.events.len() > EVENTS_IN_MEMORY {
@@ -1814,11 +2051,17 @@ mod tests {
         assert_eq!(state(&s), (164, 164));
         // A failure is counted and stays to be done.
         s.flush();
-        fs::rename(dir.join("devices"), dir.join("gone")).unwrap();
-        let t = s.settle.note(&["devices"].into(), false);
+        let b = crate::journal::DIR;
+        fs::rename(dir.join(b), dir.join("gone")).unwrap();
+        let t = s.settle.note(&[b].into(), false);
         assert!(s.settle.settle(&dir, t).is_err());
-        fs::rename(dir.join("gone"), dir.join("devices")).unwrap();
-        assert!(s.settle.want().dirs.contains("devices"));
+        assert!(s.update(|tx| tx.put(device("a", "3"))).is_err());
+        assert!(
+            !s.read(|d| d.devices.contains_key("a")),
+            "refused, not there"
+        );
+        fs::rename(dir.join("gone"), dir.join(b)).unwrap();
+        assert!(s.settle.want().dirs.contains(b));
         s.update(|tx| tx.put(device("a", "3"))).unwrap();
         assert!(s.settle.want().dirs.is_empty());
         let _ = fs::remove_dir_all(&dir);
@@ -1848,33 +2091,112 @@ mod tests {
             tx.put(a).unwrap();
             tx.remove::<Device>("b").unwrap();
         });
-        assert!(on_disk(&dir, "a").unwrap().revoked);
-        assert_eq!(s.backlog().0, 1);
+        // Not in their files yet, but nobody loses them.
+        assert!(!on_disk(&dir, "a").unwrap().revoked);
+        let crashed = Store::open(&dir).unwrap();
+        crashed.read(|d| assert!(d.devices["a"].revoked && !d.devices.contains_key("b")));
         s.flush();
         assert_eq!(s.backlog(), (0, 0));
         assert!(on_disk(&dir, "a").unwrap().revoked);
         assert!(on_disk(&dir, "b").is_none());
         assert!(on_disk(&dir, "c").is_some());
 
-        // A write under way holds the change of the same device back, and
-        // only that one.
+        // A write under way holds nobody back, and what is changed
+        // meanwhile is written after it.
         s.update(|tx| tx.put_later(device("c", "old"))).unwrap();
         let ((_, id), _, old) = s.take_next().unwrap();
-        s.update(|tx| tx.put(device("d", "1"))).unwrap();
-        let done = std::sync::atomic::AtomicBool::new(false);
-        std::thread::scope(|sc| {
-            sc.spawn(|| {
-                s.update(|tx| tx.put(device("c", "new"))).unwrap();
-                done.store(true, std::sync::atomic::Ordering::SeqCst);
-            });
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            assert!(!done.load(std::sync::atomic::Ordering::SeqCst));
-            write_atomic(&dir.join("devices").join("c.json"), &old.unwrap()).unwrap();
-            assert_eq!(id, "c");
-            s.backlog.lock().busy = None;
-            s.backlog.news.notify_all();
-        });
+        s.update(|tx| tx.put(device("c", "new"))).unwrap();
+        s.update(|tx| tx.remove::<Device>("a")).unwrap();
+        assert_eq!(id, "c");
+        let old = old.unwrap()().unwrap();
+        write_atomic(&dir.join("devices").join("c.json"), &old).unwrap();
+        s.backlog.lock().busy = None;
+        s.flush();
         assert_eq!(on_disk(&dir, "c").unwrap().version, "new");
+        assert!(on_disk(&dir, "a").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Killed at any moment, a start finds what was confirmed: whole
+    /// records, removals, a rollout's changed targets, in their order.
+    #[test]
+    fn the_journal_has_what_the_files_do_not() {
+        let dir = tmp("journal");
+        let s = Store::open(&dir).unwrap();
+        s.backlog.lock().on = true;
+        let rollout = |v: serde_json::Value| -> Rollout {
+            let mut r = serde_json::json!({"id": "r1", "package": "p", "version": "2", "selector": {},
+                "canary": 1, "steps": [], "soak": 1, "max_restarts": 1, "max_failures": 1, "timeout": 1,
+                "state": "running", "wave": 0, "waves": 1, "created": 1, "created_by": "ada", "updated": 1});
+            r["targets"] = v;
+            serde_json::from_value(r).unwrap()
+        };
+        let t = |state: &str| serde_json::json!({"wave": 0, "state": state, "since": 1});
+        let first = rollout(serde_json::json!({"a": t("pending"), "b": t("pending")}));
+        s.update(|tx| {
+            tx.put(device("a", "1")).unwrap();
+            tx.put(device("b", "1")).unwrap();
+            tx.put(first.clone()).unwrap();
+        });
+        let names = |d: &Path| fs::read_dir(d.join("batches")).unwrap().count();
+        assert_eq!(names(&dir), 1, "one change, one file");
+        let mut second = rollout(serde_json::json!({"a": t("healthy"), "b": t("pending")}));
+        second.updated = 7;
+        s.update(|tx| {
+            tx.keep_rollout(second.clone(), &first);
+            tx.remove::<Device>("b").unwrap();
+        });
+        let text = fs::read_to_string(crate::journal::path(&dir, 1)).unwrap();
+        let line = text.lines().nth(3).unwrap();
+        assert!(line.contains("\"a\"") && !line.contains("\"b\""), "{line}");
+        let check = |what: &str| {
+            let again = Store::open(&dir).unwrap();
+            again.read(|d| {
+                assert_eq!(d.rollouts["r1"], second, "{what}");
+                assert_eq!(d.devices.keys().collect::<Vec<_>>(), ["a"], "{what}");
+            });
+        };
+        check("nothing written yet");
+        assert_eq!(names(&dir), 1, "until its records are written");
+        // One by one, each time killed after it.
+        while s.write_next() {
+            check("some written");
+            s.drop_batches();
+            check("and files gone");
+        }
+        assert_eq!(names(&dir), 0);
+        // The last line cut short: the lines before it count.
+        s.update(|tx| {
+            tx.put(device("c", "1")).unwrap();
+            tx.put(device("d", "1")).unwrap();
+        });
+        let p = crate::journal::path(&dir, 3);
+        let whole = fs::read(&p).unwrap();
+        fs::write(&p, &whole[..whole.len() - 5]).unwrap();
+        let again = Store::open(&dir).unwrap();
+        again.read(|d| assert_eq!(d.devices.keys().collect::<Vec<_>>(), ["a", "c"]));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_reload_keeps_what_is_not_in_the_files_yet() {
+        let dir = tmp("reload-owed");
+        let s = Store::open(&dir).unwrap();
+        s.backlog.lock().on = true;
+        let e = |id: &str| -> EnrollToken {
+            serde_json::from_value(
+                serde_json::json!({"id": id, "name": id, "sha256": "", "created": 1}),
+            )
+            .unwrap()
+        };
+        s.update(|tx| tx.put(e("t1"))).unwrap();
+        s.flush();
+        s.update(|tx| {
+            tx.put(e("t2")).unwrap();
+            tx.remove::<EnrollToken>("t1").unwrap();
+        });
+        assert_eq!(s.reload::<EnrollToken>(), Ok(true));
+        s.read(|d| assert_eq!(d.enroll.keys().collect::<Vec<_>>(), ["t2"]));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1899,8 +2221,6 @@ mod tests {
                             d.last_seen = n + 1;
                             if (i + t) % 5 == 0 {
                                 tx.put(d).unwrap();
-                                let disk = on_disk(tx.dir, &id).unwrap();
-                                assert_eq!(disk.last_seen, n + 1);
                             } else {
                                 tx.put_later(d).unwrap();
                             }

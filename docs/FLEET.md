@@ -433,8 +433,11 @@ an admin; events `window.create`, `window.delete`. Windows are a record kind
 `events.jsonl`, append-only; the newest 5000 events stay in memory. Past
 8 MiB the log rotates to `events.1.jsonl` (older ones move up; four are
 kept), and exports read every one of them.
-An answer to a change means it survives a power cut (faz-39/00): the
-record, its folder and the event about it are fsynced first. An event of
+An answer to a change means it survives a power cut (faz-39/00, 40/02):
+the change and the event about it are fsynced first, as described below,
+and nobody else waits for that: with a disk whose every fsync takes 200 ms
+the longest heartbeat was 17 to 39 ms (0.4 to 27 s before; 10 000 devices,
+x86, `scripts/slow_fsync.py`; board: not measured). An event of
 nobody's doing (a device went offline) reaches the disk within about half a minute;
 after a cut the log's end may be half written, and the server moves that
 end to `events.cut-<time>.jsonl`, notes it as `log.repaired` and goes on
@@ -445,16 +448,20 @@ server makes it within a second like any other change, and the command
 waits for that (15 s at most, then it says that nothing was changed). A
 password set this way signs the user out everywhere.
 
-**One change to many devices** (faz-39/02): labels of a selection or an
-import, a rollout's wave and its rollback, a bulk action. The change as a
-whole is one file, `batches/<n>.json`, on disk before the answer; the
-devices' own records are written after it, one by one and without holding
-heartbeats back, and the file is removed when the last one is. After a
-crash the server makes the change from the file again, so it is on every
-device or on none, and a newer change to one of them stays. A copy of the
-data folder made by hand needs `batches/` too (backups have the records as
-they are); start an older server only after a clean stop, which leaves
-none. An outage takes devices offline and opens alerts in parts. On x86,
+**Changes** (faz-39/02, 40/02). A change is first written to the end of a
+file in `batches/`: a line for a record, a removal, a rollout's changed
+targets or one change to many devices (labels of a selection or an import,
+a rollout's wave and its rollback, a bulk action). Changes made at the
+same time share the file and its fsync. The records' own files are written
+after the answer, one by one and without holding heartbeats back, and the
+file in `batches/` is removed when the last one is. After a crash the
+server makes the changes from it again, in order, so a change to many is
+on every device or on none. The folders of a running server may therefore
+be a moment behind: a copy made by hand needs `batches/` too (backups have
+the records as they are). Start an older server only after a clean stop,
+which leaves none there (the log says so if a very slow disk did not let
+it). While a request waits for the disk it does not count as one of the
+`--workers`. An outage takes devices offline and opens alerts in parts. On x86,
 10 000 devices: the longest heartbeat meanwhile was 4 to 11 s before and
 is under 0.1 s (`scripts/many_records.py`; board: not measured).
 

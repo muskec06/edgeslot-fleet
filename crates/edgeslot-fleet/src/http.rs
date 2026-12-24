@@ -683,6 +683,73 @@ fn handle_one(c: &mut Conn, n: Option<usize>, handler: &Handler, quiet: bool) ->
     write_response(&mut c.stream, &resp, req.method == "HEAD", keep_alive).is_ok() && keep_alive
 }
 
+/// The worker threads. One that waits for the disk is no help to anyone
+/// else: another takes its place meanwhile (faz-40/02), or a few slow
+/// changes would keep the fleet's heartbeats waiting.
+struct Pool {
+    /// How many answer requests, those that wait not counted.
+    workers: usize,
+    /// Those there are, and those of them that wait.
+    count: Mutex<(usize, usize)>,
+    run: Box<dyn Fn(&Pool) + Send + Sync>,
+}
+
+/// More than these are not started, however many wait.
+const MAX_WORKERS: usize = 512;
+
+thread_local! {
+    static POOL: std::cell::RefCell<Option<Arc<Pool>>> = const { std::cell::RefCell::new(None) };
+}
+
+impl Pool {
+    fn count(&self) -> std::sync::MutexGuard<'_, (usize, usize)> {
+        self.count.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Starts what is missing.
+    fn fill(self: &Arc<Self>) {
+        let mut c = self.count();
+        while c.0 < (self.workers + c.1).min(MAX_WORKERS.max(self.workers)) {
+            let pool = Arc::clone(self);
+            let t = thread::Builder::new().name("worker".into());
+            let t = t.spawn(move || {
+                POOL.with(|p| *p.borrow_mut() = Some(Arc::clone(&pool)));
+                (pool.run)(&pool);
+            });
+            if t.is_err() {
+                return; // those there are go on
+            }
+            c.0 += 1;
+        }
+    }
+
+    /// One too many, now that others no longer wait? Then the caller is
+    /// off the count and has to end.
+    fn spare(&self) -> bool {
+        let mut c = self.count();
+        let spare = c.0 > self.workers + c.1;
+        c.0 -= usize::from(spare);
+        spare
+    }
+}
+
+/// Runs `f`, which waits for the disk; on a worker's thread another worker
+/// answers meanwhile.
+pub fn waiting<R>(f: impl FnOnce() -> R) -> R {
+    struct Back(Arc<Pool>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            self.0.count().1 -= 1;
+        }
+    }
+    let _back = POOL.with(|p| p.borrow().clone()).map(|p| {
+        p.count().1 += 1;
+        p.fill();
+        Back(p)
+    });
+    f()
+}
+
 /// A worker: answers the requests of each connection it is given while
 /// whole ones are buffered, then hands it back to the reader.
 fn work(c: Conn, handler: &Handler, quiet: bool, back: &mpsc::Sender<Conn>, wake: &UnixStream) {
@@ -734,21 +801,24 @@ pub fn serve(
     let (tx, rx) = mpsc::channel::<Conn>();
     let (back_tx, back_rx) = mpsc::channel::<Conn>();
     let rx = Arc::new(Mutex::new(rx));
-    let mut pool = Vec::new();
-    for _ in 0..workers.max(1) {
-        let rx = Arc::clone(&rx);
-        let handler = Arc::clone(&handler);
-        let back = back_tx.clone();
-        let wake = Arc::clone(&wake_wr);
-        pool.push(thread::spawn(move || loop {
+    let pool = Arc::new(Pool {
+        workers: workers.max(1),
+        count: Mutex::new((0, 0)),
+        run: Box::new(move |pool| loop {
             let next = rx.lock().map(|r| r.recv());
             match next {
-                Ok(Ok(c)) => work(c, &*handler, quiet, &back, &wake),
-                _ => return,
+                Ok(Ok(c)) => work(c, &*handler, quiet, &back_tx, &wake_wr),
+                _ => {
+                    pool.count().0 -= 1;
+                    return;
+                }
             }
-        }));
-    }
-    drop(back_tx);
+            if pool.spare() {
+                return;
+            }
+        }),
+    });
+    pool.fill();
     let mut conns: Vec<Conn> = Vec::new();
     let mut chunk = vec![0u8; 64 * 1024];
     // This reader's share of [`crate::observe::OPEN`].
@@ -874,8 +944,8 @@ pub fn serve(
     }
     show(&mut shown, 0);
     drop(tx);
-    for t in pool {
-        let _ = t.join();
+    while pool.count().0 > 0 {
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -1141,6 +1211,51 @@ mod tests {
         assert!(get(&addr, "/fast").ends_with("/fast"));
         assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
         drop((slow, idle));
+    }
+
+    /// A worker that waits for the disk does not count as one.
+    #[test]
+    fn a_worker_waiting_for_the_disk_is_replaced() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let handler: Arc<Handler> = Arc::new(|r: &Request| {
+            if r.path == "/disk" {
+                waiting(|| thread::sleep(Duration::from_millis(900)));
+            }
+            Response::json(200, &serde_json::json!({}))
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let s = Arc::clone(&stop);
+        let server = thread::spawn(move || serve(l, 1, handler, s, true));
+        let get = move |path: &str| {
+            let mut c = TcpStream::connect(addr).unwrap();
+            write!(c, "GET {path} HTTP/1.1\r\nConnection: close\r\n\r\n").unwrap();
+            let mut out = String::new();
+            c.read_to_string(&mut out).unwrap();
+            assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        };
+        let t0 = Instant::now();
+        let slow: Vec<_> = (0..20)
+            .map(|_| thread::spawn(move || get("/disk")))
+            .collect();
+        thread::sleep(Duration::from_millis(200));
+        get("/");
+        assert!(
+            t0.elapsed() < Duration::from_millis(800),
+            "{:?}",
+            t0.elapsed()
+        );
+        for t in slow {
+            t.join().unwrap();
+        }
+        // All of them waited at the same time.
+        assert!(
+            t0.elapsed() < Duration::from_millis(5000),
+            "{:?}",
+            t0.elapsed()
+        );
+        stop.store(true, Ordering::Relaxed);
+        server.join().unwrap();
     }
 
     #[test]

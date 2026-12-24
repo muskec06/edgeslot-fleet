@@ -149,7 +149,7 @@ pub fn mark_sent(tx: &mut store::Tx, device: &str, now: u64) {
 /// Keeps the newest [`KEEP`] actions; one still on its way stays (a bulk
 /// action may queue more than that at once).
 pub(crate) fn prune(tx: &mut store::Tx, now: u64) {
-    if tx.data.actions.len() <= KEEP || tx.batch_left() {
+    if tx.data.actions.len() <= KEEP {
         return;
     }
     let mut old: Vec<(u64, String)> = tx

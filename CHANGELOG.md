@@ -9,6 +9,8 @@
   memory, with a percentage.
 - The server's own disk alert also covers inodes and a disk that went
   read-only.
+- A slow disk no longer keeps heartbeats waiting: no change is fsynced
+  while the others wait, and changes made at the same time share one fsync.
 
 ## 0.1.0 — 2026-12-23
 

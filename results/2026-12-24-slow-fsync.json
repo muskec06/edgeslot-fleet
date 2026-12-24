@@ -1,0 +1,132 @@
+{
+ "step": "faz-40/02-tek-kayit-kilidi",
+ "date": "2026-12-24",
+ "machine": "x86_64, 4 CPUs; every fsync 200 ms by a preloaded library; board: not measured",
+ "devices": 10000,
+ "limit_ms": 50,
+ "longest_heartbeat_ms": {
+  "singles": 19.584,
+  "enroll": 16.722,
+  "offline": 20.858,
+  "rollout": 39.404
+ },
+ "wrong": [],
+ "passed": true,
+ "parts": {
+  "singles": {
+   "done": 12,
+   "latency_ms": {
+    "max": 19.584,
+    "p50": 0.482,
+    "p90": 0.613,
+    "p99": 9.358
+   },
+   "errors": {},
+   "heartbeats": 1601
+  },
+  "enroll": {
+   "done": 9,
+   "latency_ms": {
+    "max": 16.722,
+    "p50": 0.464,
+    "p90": 0.592,
+    "p99": 5.69
+   },
+   "errors": {},
+   "heartbeats": 1601
+  },
+  "offline": {
+   "done": 320,
+   "latency_ms": {
+    "max": 20.858,
+    "p50": 0.479,
+    "p90": 0.59,
+    "p99": 0.798
+   },
+   "errors": {},
+   "heartbeats": 4001
+  },
+  "rollout": {
+   "done": 10664,
+   "latency_ms": {
+    "max": 39.404,
+    "p50": 0.43,
+    "p90": 0.542,
+    "p99": 0.789
+   },
+   "errors": {},
+   "heartbeats": 2801
+  }
+ },
+ "server_said": [
+  "edgeslot-fleet: history saved (snapshot, 561150 bytes, 15 ms, lock held at most 0 ms)",
+  "edgeslot-fleet: history saved (snapshot, 561150 bytes, 11 ms, lock held at most 0 ms)",
+  "edgeslot-fleet: history saved (snapshot, 561150 bytes, 8 ms, lock held at most 0 ms)",
+  "edgeslot-fleet: history saved (snapshot, 561150 bytes, 10 ms, lock held at most 0 ms)",
+  "edgeslot-fleet: history saved (snapshot, 561150 bytes, 15 ms, lock held at most 0 ms)"
+ ],
+ "before": {
+  "longest_heartbeat_ms": {
+   "singles": 604.023,
+   "enroll": 418.59,
+   "offline": 26940.541,
+   "rollout": 3658.747
+  },
+  "parts": {
+   "singles": {
+    "done": 12,
+    "latency_ms": {
+     "max": 604.023,
+     "p50": 0.551,
+     "p90": 170.746,
+     "p99": 479.203
+    },
+    "errors": {},
+    "heartbeats": 1694
+   },
+   "enroll": {
+    "done": 5,
+    "latency_ms": {
+     "max": 418.59,
+     "p50": 0.515,
+     "p90": 250.156,
+     "p99": 388.291
+    },
+    "errors": {},
+    "heartbeats": 1623
+   },
+   "offline": {
+    "done": 1400,
+    "latency_ms": {
+     "max": 26940.541,
+     "p50": 9.476,
+     "p90": 19306.111,
+     "p99": 22935.53
+    },
+    "errors": {},
+    "heartbeats": 4023
+   },
+   "rollout": {
+    "done": 10660,
+    "latency_ms": {
+     "max": 3658.747,
+     "p50": 10.247,
+     "p90": 1436.019,
+     "p99": 3482.562
+    },
+    "errors": {},
+    "heartbeats": 2926
+   }
+  },
+  "wrong": []
+ },
+ "many_records_longest_heartbeat_ms": {
+  "quiet": 4.142,
+  "labels": 26.254,
+  "csv": 58.998,
+  "wave": 55.046,
+  "rollback": 38.168,
+  "actions": 63.579,
+  "offline": 58.324
+ }
+}
