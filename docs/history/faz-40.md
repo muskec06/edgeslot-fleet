@@ -17,4 +17,4 @@
 | [00-ag-ve-saat](../steps/faz-40/00-ag-ve-saat.md) | tamam | (6a4b2cf) |
 | [01-cihaz-uyarilari](../steps/faz-40/01-cihaz-uyarilari.md) | tamam | (1bfa73f) |
 | [02-tek-kayit-kilidi](../steps/faz-40/02-tek-kayit-kilidi.md) | tamam | (edb6824) |
-| [03-faz40-kapisi](../steps/faz-40/03-faz40-kapisi.md) | tamam | (bu commit) |
+| [03-faz40-kapisi](../steps/faz-40/03-faz40-kapisi.md) | tamam | (5e82143) |

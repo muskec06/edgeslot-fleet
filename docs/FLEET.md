@@ -233,6 +233,12 @@ the folder's format refuses it, in `serve` and the admin commands, before
 it writes anything, naming the version that wrote it: going back means
 restoring that backup with the old binary. Servers from before faz-34/02
 do not read the file, so do not start one on an upgraded folder.
+Server and devices need not change on the same day: 0.1.0 devices work
+with this server and devices of this version with a 0.1.0 server
+(updates, rollouts, configurations, bulk actions, field data), and a
+device goes forward and back on its own folders. `python3
+scripts/version_change.py` (faz-41/00) tries all of it with the binaries
+of release 0.1.0, a killed server and the way back included.
 `python3 scripts/upgrade_check.py` runs the whole path from the phase 30
 server to this one (built from the public repository's history,
 EDGESLOT_PUBLIC, default ../edgeslot).
@@ -458,12 +464,21 @@ file in `batches/` is removed when the last one is. After a crash the
 server makes the changes from it again, in order, so a change to many is
 on every device or on none. The folders of a running server may therefore
 be a moment behind: a copy made by hand needs `batches/` too (backups have
-the records as they are). Start an older server only after a clean stop,
-which leaves none there (the log says so if a very slow disk did not let
-it). While a request waits for the disk it does not count as one of the
+the records as they are). A server from before this (0.1.0) would drop
+them, so the folder is data format 3 and such a server refuses it (see
+"Upgrading": the way back is the backup taken at the upgrade). While a
+request waits for the disk it does not count as one of the
 `--workers`. An outage takes devices offline and opens alerts in parts. On x86,
 10 000 devices: the longest heartbeat meanwhile was 4 to 11 s before and
 is under 0.1 s (`scripts/many_records.py`; board: not measured).
+
+**Out of reach** (faz-41/01). A device whose network is gone for days runs
+on and is back by itself within a round: the newest configuration and
+version left for it arrive, field data goes on (what it measured meanwhile
+is not kept), an action older than ten minutes has expired and is not
+carried out, and a rollout made meanwhile counts it as skipped (offline).
+One alert stands for the whole time. 20 % of packets lost only slows it
+down (`scripts/long_outage.py`, x86; board: not measured).
 
 **A full disk** (faz-39/01). The server keeps running, starts, answers
 heartbeats and shows everything. A change it cannot write is refused with

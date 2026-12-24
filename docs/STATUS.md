@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-40/03-faz40-kapisi — tamam (bu commit)
+### faz-40/03-faz40-kapisi — tamam (5e82143)
 - Kapı: scripts/gate_faz40.py 57/58 → results/2026-12-24-gate-faz40.json (parçalar hâlinde; hangi kontrolün hangi kodla koştuğu dosyada). Kırmızı `version`: `v0.1.0` etiketi yok, Release'i kullanıcı açacak; kontrol gevşetilmedi
 - 80 dakikalık uzun koşu 40/02'nin koduyla yeniden: geçti (`results/2026-12-24-long-run.json`)
 - Kapıda bulunan (düzeltildi): sunucu çöktükten sonra kapalıyken `admin user/token` ile yapılan değişikliği sonraki açılışta günlükteki eski kayıt ezebiliyordu; komut artık önce günlüğü boşaltır. Sunucu günlüğü açılışın ilk anından kullanır
