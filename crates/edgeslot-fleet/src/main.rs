@@ -211,6 +211,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             };
             let store = open_data(&a.data, &lock)?;
+            store.writes_later(); // the thread starts below
             if store.read(|d| d.tokens.is_empty() && d.users.is_empty()) {
                 eprintln!(
                     "edgeslot-fleet: nobody can sign in yet: edgeslot-fleet admin user NAME --data {}",

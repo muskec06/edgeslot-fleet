@@ -846,8 +846,8 @@ impl Store {
         }
     }
 
-    /// Tests: records go to the queue, and `flush` is the thread.
-    #[cfg(test)]
+    /// Changes go to the journal and records to the queue from now on: a
+    /// server, whose [`Store::write_later`] or `flush` writes them.
     pub fn writes_later(&self) {
         self.backlog.lock().on = true;
     }
@@ -1280,6 +1280,16 @@ impl Store {
 
     /// Changes under the lock; `f` writes through the [`Tx`].
     pub fn update<R>(&self, f: impl FnOnce(&mut Tx) -> R) -> R {
+        // A command after a crash writes the files directly: what the
+        // journal still has goes first, or the next start would make those
+        // older changes over this one.
+        let first = {
+            let g = self.backlog.lock();
+            !g.on && !g.owed.none()
+        };
+        if first {
+            self.flush();
+        }
         let mut tx = Tx {
             dir: &self.dir,
             backlog: &self.backlog,
@@ -2175,6 +2185,28 @@ mod tests {
         fs::write(&p, &whole[..whole.len() - 5]).unwrap();
         let again = Store::open(&dir).unwrap();
         again.read(|d| assert_eq!(d.devices.keys().collect::<Vec<_>>(), ["a", "c"]));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The server was killed, a command changes a record it had changed.
+    #[test]
+    fn a_command_after_a_crash_is_not_undone() {
+        let dir = tmp("journal-command");
+        let s = Store::open(&dir).unwrap();
+        s.backlog.lock().on = true;
+        let e = |name: &str| -> EnrollToken {
+            serde_json::from_value(
+                serde_json::json!({"id": "t1", "name": name, "sha256": "", "created": 1}),
+            )
+            .unwrap()
+        };
+        s.update(|tx| tx.put(e("server"))).unwrap();
+        drop(s);
+        let s = Store::open(&dir).unwrap();
+        s.update(|tx| tx.put(e("command"))).unwrap();
+        drop(s);
+        let s = Store::open(&dir).unwrap();
+        assert_eq!(s.read(|d| d.enroll["t1"].name.clone()), "command");
         let _ = fs::remove_dir_all(&dir);
     }
 

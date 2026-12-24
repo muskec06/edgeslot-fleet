@@ -4,10 +4,10 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-40/03-faz40-kapisi
-**Rapor sayacı:** 3/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
-**Son rapor:** docs/reports/2026-12-23-faz-39-faz-sonu.md
-**Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 39 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı)
+**Sıradaki adım:** faz-41/00-surum-gecisi
+**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Son rapor:** docs/reports/2026-12-24-faz-40-faz-sonu.md
+**Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 39 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 40 (2026-12-24, x86 + öykünülmüş VM; yayımlanmadı)
 
 ## Fazlar
 
@@ -53,18 +53,19 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | 37 | ARM'da ilk kullanıcı, TLS önünde sunucu, kayıt deposunda anahtar listesi | 4 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı) |
 | 38 | armv7 Debian, sertifika uyarısı, TLS ardında yük, kilit dışında kayıt | 5 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı) |
 | 39 | Sahadaki arızalar: elektrik kesintisi, dolu disk, toplu değişiklik kilidi, uzun koşu | 5 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı) |
-| 40 | Ağ ve saat arızaları, cihaz kaynak uyarıları, tek kayıt kilit dışında | 4 | aktif (kapı: devam, D-243) |
+| 40 | Ağ ve saat arızaları, cihaz kaynak uyarıları, tek kayıt kilit dışında | 4 | tamam (x86 + öykünülmüş VM; kart ölçülmedi; 0.1.0 yayımlanmadı) |
+| 41 | 0.1.0'dan geçiş, günler süren kopukluk, sonraki sürümün hazırlığı | 4 | aktif (kapı: devam, D-248) |
 
-## Faz 40
+## Faz 41
 
-**Bağlantı ve saat bozulur, cihazın diski ve belleği azalır, sunucunun diski takılır. Her biri gerçek ikililerle sınanır, bulunan açık düzeltilir; kapıda yayın sorusu yeniden. Kart yok (D-049): ölçümler x86 ya da öykünülmüş.**
+**0.1.0 kurulu bir saha yeni sürüme geçer, gerekirse geri döner; cihaz günlerce ulaşılamaz kalır; sonraki sürüm yayına hazır olur, yayın kararı kullanıcıda. Kart yok (D-049): ölçümler x86 ya da öykünülmüş.**
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-ag-ve-saat](steps/faz-40/00-ag-ve-saat.md) | tamam | (6a4b2cf) |
-| [01-cihaz-uyarilari](steps/faz-40/01-cihaz-uyarilari.md) | tamam | (1bfa73f) |
-| [02-tek-kayit-kilidi](steps/faz-40/02-tek-kayit-kilidi.md) | tamam | (edb6824) |
-| [03-faz40-kapisi](steps/faz-40/03-faz40-kapisi.md) | bekliyor |  |
+| [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | bekliyor |  |
+| [01-uzun-kopukluk](steps/faz-41/01-uzun-kopukluk.md) | bekliyor |  |
+| [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | bekliyor |  |
+| [03-faz41-kapisi](steps/faz-41/03-faz41-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
@@ -81,6 +82,13 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-40/03-faz40-kapisi — tamam (bu commit)
+- Kapı: scripts/gate_faz40.py 57/58 → results/2026-12-24-gate-faz40.json (parçalar hâlinde; hangi kontrolün hangi kodla koştuğu dosyada). Kırmızı `version`: `v0.1.0` etiketi yok, Release'i kullanıcı açacak; kontrol gevşetilmedi
+- 80 dakikalık uzun koşu 40/02'nin koduyla yeniden: geçti (`results/2026-12-24-long-run.json`)
+- Kapıda bulunan (düzeltildi): sunucu çöktükten sonra kapalıyken `admin user/token` ile yapılan değişikliği sonraki açılışta günlükteki eski kayıt ezebiliyordu; komut artık önce günlüğü boşaltır. Sunucu günlüğü açılışın ilk anından kullanır
+- Rapor: docs/reports/2026-12-24-faz-40-faz-sonu.md
+- Açık/sorun: yavaş diskte yayın ölçümü yüklü makinede sınırın dibinde (49/50 ms)
+
 ### faz-40/02-tek-kayit-kilidi — tamam (edb6824)
 - Ne var: hiçbir `fsync` depo kilidi altında değil; onay yine elektrik kesintisine dayanır. Günlük (`journal.rs`) her kayıt türünü, silmeyi ve yayın farkını taşır; açılışta sırayla yeniden yapılır
 - `scripts/slow_fsync.py` (her `fsync` 200 ms, 10 000 cihaz, x86): en uzun nabız 604/419/26 941/3 659 ms → 20/17/21/39 ms (tekil/kayıt/çevrimdışı/yayın), SIGKILL sonrası 0 kayıp; `results/2026-12-24-slow-fsync.json`. `check.sh`'te küçük hâli `slow-fsync`
@@ -94,11 +102,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Bulunup düzeltilen (açık depo): salt okunur diskte ajan hiç başlamıyordu; plugin günlük dosyası açılamayınca başlamıyordu; sürüm ve yapılandırma kalıcı hata sayılıyordu
 - Sunucuda açık çıkmadı: nabızlar sürdü, onaylanan her şey yerinde. Salt okunur diskte yeniden başlatılan sunucu nedenini yazıp kapanır (fsck gerekir)
 - Açık/sorun: 0.1.0 ajanı inode ve salt okunur bilgisini göndermez (boş yer ve belleği gönderir); xfs/btrfs hata durumu denenmedi
-
-### faz-40/00-ag-ve-saat — tamam (6a4b2cf)
-- Ne var: `scripts/net_faults.py` (4 dk): gerçek ajan ve sunucu arasında yavaş/düşen bağlantı, 1 MB'ta kesilen indirme, sessiz ağ, ret, ölen sunucu; 1970 ve ±400 gün saat, sunucunun saati ±1 yıl; 1000/5000 cihazın birden dönüşü. `results/2026-12-23-net-faults.json`: 35/35
-- Bulunan açık (D-245, açık depo d973c5e): saati 5 dakikadan çok sapan cihaz sonsuza dek 401 alıyordu, saha verisi de kaydolmuyordu; artık sunucunun imzalı saatiyle sürer
-- Ağda açık çıkmadı: 6 MB'lık paket kesile kesile 6,0 MB indi; sessiz ağdan sonra dönüş 28 s (30 s okuma sınırı), 5000 cihaz dönerken en uzun yanıt 134 ms
-- `check.sh`'te `wrong-clock` aşaması (libfaketime ve root ister, yoksa atlar; CI'da atlanır)
-- Açık/sorun: https'te sertifika tarihi hâlâ doğruya yakın saat ister; paket kaybı (netem) bu çekirdekte yok, denenmedi; kopukluk en çok 35 s sınandı, saatlercesi değil. 0.1.0'daki ajan düzeltmeyi içermez, sonraki sürümle gelir
-- 0.1.0: dosyalar ve imzalı sunucu paketi kullanıcıda; GitHub Release'i kullanıcı açacak (D-244)

@@ -1,0 +1,1812 @@
+{
+ "step": "faz-40/03-faz40-kapisi",
+ "date": "2026-12-24",
+ "checks": {
+  "anchor": true,
+  "approval": true,
+  "approval_notify": true,
+  "audit_scan": true,
+  "audit_visibility": true,
+  "backup": true,
+  "bad_disk": true,
+  "beside": true,
+  "bulk": true,
+  "bulk28": true,
+  "bulk_events": true,
+  "chain": true,
+  "config_approval": true,
+  "config_diff": true,
+  "config_fill": true,
+  "config_waves": true,
+  "device_alerts": true,
+  "disk_full": true,
+  "docs": true,
+  "first_user": true,
+  "frozen_report": true,
+  "history": true,
+  "history_journal": true,
+  "idle": true,
+  "import_changes": true,
+  "journal": true,
+  "journal_units": true,
+  "key_handover": true,
+  "key_handover_oci": true,
+  "killed": true,
+  "lock": true,
+  "lockout": true,
+  "long_run": true,
+  "many_records": true,
+  "net_faults": true,
+  "oidc": true,
+  "panel_xss": true,
+  "power_cut": true,
+  "qr": true,
+  "release_ci": true,
+  "release_two_keys": true,
+  "report": true,
+  "rss": true,
+  "scope_scan": true,
+  "scoped": true,
+  "sessions": true,
+  "site_devices": true,
+  "sites": true,
+  "sites_report": true,
+  "slow_fsync": true,
+  "tls_load": true,
+  "tmp": true,
+  "tokens": true,
+  "upgrade": true,
+  "version": false,
+  "vm_systemd": true,
+  "workflows": true,
+  "units": true
+ },
+ "machine": "x86_64 container, 4 CPUs (x86; board: not measured)",
+ "anchor": {
+  "stdout_anchor": [
+   "count",
+   "last",
+   "server_key",
+   "signature",
+   "time"
+  ],
+  "webhook_same_head": true,
+  "good": {
+   "rc": 0,
+   "out": "/tmp/es-gate36-l7vd1n5w/anchor.json: anchored line found at line 2"
+  },
+  "forged_without_anchor": {
+   "rc": 0,
+   "out": "6-l7vd1n5w/forged0.jsonl: 6 events, chain intact, signed at 1798086801 by server key 80aafc32d895df9cf0e33d06255b6a1b130a82667131686e1a1dc7c8db86c317 (as given)"
+  },
+  "forged_with_anchor": {
+   "rc": 1,
+   "out": ": /tmp/es-gate36-l7vd1n5w/forged.jsonl: anchor /tmp/es-gate36-l7vd1n5w/anchor.json: the line anchored at 1798086800 (2 events) is missing: the log was rewritten"
+  },
+  "unit": {
+   "fleet": {
+    "ok": true,
+    "tests": 1,
+    "s": 0.1
+   },
+   "tool": {
+    "ok": true,
+    "tests": 2,
+    "s": 2.9
+   }
+  }
+ },
+ "approval": {
+  "propose": [
+   201,
+   "proposed"
+  ],
+  "while_proposed": {
+   "state": "proposed",
+   "counts": {
+    "pending": 6
+   }
+  },
+  "olga_approves": 403,
+  "ada_approves": [
+   200,
+   "running",
+   "ada"
+  ],
+  "event": true,
+  "info_require_approval": true,
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  }
+ },
+ "approval_notify": {
+  "rule": 201,
+  "propose": 201,
+  "open_after_s": 2.0,
+  "open": {
+   "kind": "approval.pending",
+   "url": null,
+   "message": "meter/gate.toml rev 1 by olga waits for an admin's approval (1 s so far)"
+  },
+  "approvals": [
+   "config"
+  ],
+  "summary_pending": 1,
+  "metric": {
+   "edgeslot_fleet_pending_approvals{kind=\"rollout\"}": 0.0,
+   "edgeslot_fleet_pending_approvals{kind=\"config\"}": 1.0,
+   "edgeslot_fleet_pending_approvals{kind=\"bulk\"}": 0.0
+  },
+  "approve": 200,
+  "resolved_after_s": 3.0,
+  "summary_after": 0,
+  "deliveries": [
+   "open",
+   "resolved"
+  ],
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.3
+  }
+ },
+ "audit_scan": {
+  "events": 1000000,
+  "log_bytes": 186967776,
+  "matched": 20000,
+  "new": {
+   "longest_lock_wait_ms": 0.0,
+   "ms": 180,
+   "peak_rss_mb_over_start": 7
+  },
+  "old": {
+   "longest_lock_wait_ms": 344.683,
+   "ms": 344
+  },
+  "write_s": 5.9
+ },
+ "audit_visibility": {
+  "failed_after_s": 45.1,
+  "metric": {
+   "edgeslot_fleet_audit_anchor_last_time_seconds": 1798086753.0,
+   "edgeslot_fleet_audit_anchor_failed": 1.0
+  },
+  "alert": [
+   [
+    "audit.anchor_failed",
+    "builtin-audit-anchor"
+   ]
+  ],
+  "info_admin": [
+   "every",
+   "failed",
+   "last_count",
+   "last_head",
+   "last_time",
+   "sent",
+   "targets"
+  ],
+  "info_viewer": [
+   "every",
+   "failed",
+   "last_time"
+  ],
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.2
+  }
+ },
+ "backup": {
+  "backup_max_ms": [
+   10.349,
+   8.8,
+   23.101
+  ],
+  "limit_ms": 35,
+  "runs": [
+   {
+    "devices": 10000,
+    "seconds": 180,
+    "quiet_ms": {
+     "max": 25.446,
+     "p50": 0.541,
+     "p90": 0.661,
+     "p99": 1.195
+    },
+    "backup_ms": {
+     "max": 10.349,
+     "p50": 0.564,
+     "p90": 0.722,
+     "p99": 2.395
+    },
+    "errors": {},
+    "rss_quiet_max_kb": 569180,
+    "rss_backup_max_kb": 591004,
+    "rss_backup_extra_kb": 21824,
+    "backups": [
+     219521024,
+     310362624,
+     310469632,
+     310560256,
+     310630400,
+     310888448,
+     310950912
+    ]
+   },
+   {
+    "devices": 10000,
+    "seconds": 180,
+    "quiet_ms": {
+     "max": 19.084,
+     "p50": 0.547,
+     "p90": 0.658,
+     "p99": 1.092
+    },
+    "backup_ms": {
+     "max": 8.8,
+     "p50": 0.54,
+     "p90": 0.68,
+     "p99": 1.814
+    },
+    "errors": {},
+    "rss_quiet_max_kb": 568660,
+    "rss_backup_max_kb": 589996,
+    "rss_backup_extra_kb": 21336,
+    "backups": [
+     219676160,
+     310330880,
+     310466048,
+     310491648,
+     310651392,
+     310687232,
+     310812160
+    ]
+   },
+   {
+    "devices": 10000,
+    "seconds": 180,
+    "quiet_ms": {
+     "max": 18.045,
+     "p50": 0.565,
+     "p90": 0.717,
+     "p99": 1.829
+    },
+    "backup_ms": {
+     "max": 23.101,
+     "p50": 0.54,
+     "p90": 0.674,
+     "p99": 1.686
+    },
+    "errors": {},
+    "rss_quiet_max_kb": 568780,
+    "rss_backup_max_kb": 590064,
+    "rss_backup_extra_kb": 21284,
+    "backups": [
+     219139072,
+     310347776,
+     310381568,
+     310508544,
+     310647808,
+     310828544,
+     310936064
+    ]
+   }
+  ]
+ },
+ "bad_disk": {
+  "rc": 0,
+  "passed": "70/70"
+ },
+ "beside": {
+  "serve": {
+   "ok": true,
+   "tests": 1,
+   "s": 39.5
+  },
+  "the_server_makes_what_a_command_left": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.2
+  },
+  "a_sign_in_never_undoes": {
+   "ok": true,
+   "tests": 1,
+   "s": 1.3
+  },
+  "a_removed_device_does_not": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.5
+  }
+ },
+ "bulk": {
+  "admin_list": [
+   200,
+   3
+  ],
+  "admin_rows": [
+   200,
+   3
+  ],
+  "scoped_rows": [
+   200,
+   1,
+   [
+    "d67b2332bf3c7"
+   ]
+  ],
+  "scoped_site": 403,
+  "labels": {
+   "izmir_team": "izm",
+   "izmir_site": "izmir",
+   "other_team": "ops",
+   "row_team": "t1"
+  },
+  "unit": {
+   "ok": true,
+   "tests": 6,
+   "s": 0.1
+  }
+ },
+ "bulk28": {
+  "propose": [
+   201,
+   "proposed",
+   5
+  ],
+  "while_proposed": {
+   "state": "proposed",
+   "counts": {},
+   "rows": 0
+  },
+  "olga_approves": 403,
+  "ada_approves": [
+   200,
+   "sent"
+  ],
+  "targets": 5,
+  "skipped": 0,
+  "sent_actions": 5,
+  "again": 409,
+  "after": {
+   "counts": {
+    "done": 5
+   },
+   "s": 5.0
+  },
+  "device_action_has_bulk": true,
+  "events": {
+   "bulk.request": 1,
+   "bulk.approve": 1
+  },
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  },
+  "agent": {
+   "ok": true,
+   "tests": 1,
+   "s": 15.1
+  }
+ },
+ "bulk_events": {
+  "bulk": {
+   "status": 200,
+   "changed": 24,
+   "new_events": [
+    [
+     "device.bulk",
+     24
+    ]
+   ]
+  },
+  "scoped": [
+   6,
+   "labels +team=field; channel beta on 6 of your device(s)"
+  ],
+  "device_page": true,
+  "verify": [
+   0,
+   "bj77vlko/bulk-export.jsonl: 55 events, chain intact, signed at 1798091835 by server key ee6946229d765a28dd60cbbbfb204c53dd92579ab988db24195ed8f270ff5408 (named by the file: compare it with server.pub)"
+  ],
+  "izmir_devices": 6,
+  "thousand": [
+   {
+    "changed": 1000,
+    "ms": 3.9,
+    "event_lines": 1,
+    "event_bytes": 11200
+   },
+   {
+    "changed": 1000,
+    "ms": 2.7,
+    "event_lines": 1,
+    "event_bytes": 11200
+   },
+   {
+    "changed": 1000,
+    "ms": 2.3,
+    "event_lines": 1,
+    "event_bytes": 11198
+   }
+  ],
+  "disk_1000_fsyncs_ms": 206,
+  "limit_ms": 1000,
+  "unit": {
+   "ok": true,
+   "tests": 3,
+   "s": 0.1
+  }
+ },
+ "chain": {
+  "export": 200,
+  "operator_export": 403,
+  "events": 15,
+  "good": {
+   "rc": 0,
+   "out": "15 events, chain intact, signed at 1798086807 by server key 6279dddd5f7f06479ca179bf15fa7a824b6e20c36b6824e9acab73cca5dab207 (as given)"
+  },
+  "wrong_key": {
+   "rc": 1,
+   "out": "/tmp/es-gate36-98ly0gsd/wrongkey.jsonl: signed end: not signed by the given server key"
+  },
+  "edited": {
+   "rc": 1,
+   "out": "/tmp/es-gate36-98ly0gsd/edited.jsonl: line 4: the chain breaks (the line before it was changed, removed or inserted)"
+  },
+  "removed": {
+   "rc": 1,
+   "out": "/tmp/es-gate36-98ly0gsd/removed.jsonl: line 4: the chain breaks (the line before it was changed, removed or inserted)"
+  },
+  "cut_end": {
+   "rc": 1,
+   "out": "/tmp/es-gate36-98ly0gsd/cut.jsonl: signed end: 15 events ending in 1cd40457dfd4b1fc4d7532eeeeb6ba0a028053d2389cd75eeb536b710f0b06ec, the file has 14 ending in 4"
+  },
+  "unit": {
+   "fleet": {
+    "ok": true,
+    "tests": 1,
+    "s": 0.1
+   },
+   "tool": {
+    "ok": true,
+    "tests": 2,
+    "s": 0.1
+   }
+  }
+ },
+ "config_approval": {
+  "propose": [
+   201,
+   1,
+   null
+  ],
+  "while_pending": {
+   "devices": 0,
+   "counts": {}
+  },
+  "olga_approves": 403,
+  "ada_approves": [
+   200,
+   1,
+   false
+  ],
+  "after_devices": 6,
+  "second": [
+   200,
+   2
+  ],
+  "second_again": 409,
+  "reject": 200,
+  "after_reject": {
+   "rev": 1,
+   "content": "a = 1\n",
+   "pending": false
+  },
+  "events": {
+   "config.approve": 1,
+   "config.reject": 1
+  },
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  },
+  "bulk_actions": "none exist (single-device actions, D-185)"
+ },
+ "config_diff": {
+  "create": 201,
+  "approve": 200,
+  "propose": 200,
+  "written": [
+   200,
+   1,
+   2,
+   true,
+   4,
+   3
+  ],
+  "device": [
+   200,
+   4,
+   3,
+   true
+  ],
+  "bad_rev": 400,
+  "unknown_rev": 404,
+  "unit": {
+   "ok": true,
+   "tests": 4,
+   "s": 5.6
+  }
+ },
+ "config_fill": {
+  "machine": "x86_64 container (x86; board: not measured)",
+  "boards_up_s": 2.0,
+  "filled": {
+   "both_applied_s": 3.51,
+   "izmir": "site = \"izmir\"\naddress = 1\nraw = \"${label:site}\"\n",
+   "bursa": "site = \"bursa\"\naddress = 2\nraw = \"${label:site}\"\n",
+   "ankara": {
+    "state": [
+     "missing_label",
+     null,
+     "the device has no label unit"
+    ],
+    "file": null
+   }
+  },
+  "refill": {
+   "applied_s": 4.0,
+   "set_rev": 1,
+   "device_rev": 2,
+   "izmir": "site = \"izmir\"\naddress = 7\nraw = \"${label:site}\"\n",
+   "bursa_unchanged": true,
+   "events": [
+    "ca344f365fd meter/meter.toml refilled for gw-izmir: site=izmir, unit=7"
+   ]
+  },
+  "izmir_plugin_restarts_for_config": 2,
+  "label_arrives_s": 2.0,
+  "checks": {
+   "filled_per_device": true,
+   "missing_label": true,
+   "refill": true,
+   "plugin_restarted": true,
+   "label_arrives": true
+  },
+  "ok": true
+ },
+ "config_waves": {
+  "machine": "x86_64 container (x86; board: not measured)",
+  "waves": [
+   25,
+   50,
+   100
+  ],
+  "soak_s": 3,
+  "boards_up_s": 2.0,
+  "rev1_all_s": 2.5,
+  "order": [
+   "gw-c",
+   "gw-a",
+   "gw-b",
+   "gw-d"
+  ],
+  "wave1": {
+   "applied_s": 1.6,
+   "others_kept_rev1": true,
+   "wave2_started_s": 7.63
+  },
+  "wave2": {
+   "halted_s": 12.75,
+   "reason": "meter on gw-a crashed after the change (running, 1 restart(s))",
+   "reach": 2,
+   "crash_board_file": "mode = 2\ncrash = true\n"
+  },
+  "wave3_files": [
+   "mode = 1\n",
+   "mode = 1\n"
+  ],
+  "events": [
+   "config.halted",
+   "config.wave",
+   "config.update",
+   "config.create"
+  ],
+  "rollback": {
+   "status": 200,
+   "rev": 3,
+   "all_rev1_content_s": 3.51,
+   "applied_everywhere": true,
+   "crash_board_running": true,
+   "rollout_gone": true
+  },
+  "checks": {
+   "alert_rule": true,
+   "saved_in_waves": true,
+   "wave1_only_first": true,
+   "wave2_after_soak": true,
+   "halted_on_crash": true,
+   "wave3_kept_rev1": true,
+   "event_and_alert": true,
+   "rollback_reaches_all": true
+  },
+  "ok": true,
+  "unit": {
+   "ok": true,
+   "tests": 4,
+   "s": 0.1
+  }
+ },
+ "device_alerts": {
+  "alerts::": {
+   "ok": true,
+   "tests": 8,
+   "s": 0.3
+  }
+ },
+ "disk_full": {
+  "rc": 0,
+  "passed": "35/35",
+  "tail": null
+ },
+ "docs": {
+  "summary": "doc_check: 0 broken references"
+ },
+ "first_user": {
+  "x86_64": {
+   "rc": 0,
+   "checks": "24/24",
+   "failed": [],
+   "blocks": {
+    "install": {
+     "file": "edgeslot:README.md",
+     "lines": 4
+    },
+    "example": {
+     "file": "edgeslot:README.md",
+     "lines": 3
+    },
+    "fleet-server": {
+     "file": "docs/FLEET.md",
+     "lines": 7
+    },
+    "fleet-ca": {
+     "file": "docs/FLEET.md",
+     "lines": 3
+    },
+    "fleet-cert": {
+     "file": "docs/FLEET.md",
+     "lines": 7
+    },
+    "fleet-tls": {
+     "file": "docs/FLEET.md",
+     "lines": 31
+    },
+    "fleet-device-ca": {
+     "file": "docs/FLEET.md",
+     "lines": 2
+    },
+    "fleet-device": {
+     "file": "docs/FLEET.md",
+     "lines": 5
+    }
+   },
+   "emulated_ms": {
+    "install": 13620,
+    "example": 15400,
+    "server": 17661,
+    "fleet-ca": 700,
+    "fleet-cert": 1670,
+    "fleet-tls": 5990,
+    "fleet-device-ca": 45330,
+    "device": 25090
+   },
+   "seconds": {
+    "to_boot_script": 28.2,
+    "total": 259.0
+   },
+   "wall_s": 290.6,
+   "note": "qemu TCG: emulated timings"
+  },
+  "aarch64": {
+   "rc": 0,
+   "checks": "24/24",
+   "failed": [],
+   "blocks": {
+    "install": {
+     "file": "edgeslot:README.md",
+     "lines": 4
+    },
+    "example": {
+     "file": "edgeslot:README.md",
+     "lines": 3
+    },
+    "fleet-server": {
+     "file": "docs/FLEET.md",
+     "lines": 7
+    },
+    "fleet-ca": {
+     "file": "docs/FLEET.md",
+     "lines": 3
+    },
+    "fleet-cert": {
+     "file": "docs/FLEET.md",
+     "lines": 7
+    },
+    "fleet-tls": {
+     "file": "docs/FLEET.md",
+     "lines": 31
+    },
+    "fleet-device-ca": {
+     "file": "docs/FLEET.md",
+     "lines": 2
+    },
+    "fleet-device": {
+     "file": "docs/FLEET.md",
+     "lines": 5
+    }
+   },
+   "emulated_ms": {
+    "install": 19690,
+    "example": 14960,
+    "server": 21720,
+    "fleet-ca": 2160,
+    "fleet-cert": 2420,
+    "fleet-tls": 8100,
+    "fleet-device-ca": 58600,
+    "device": 41770
+   },
+   "seconds": {
+    "to_boot_script": 30.8,
+    "total": 319.2
+   },
+   "wall_s": 458.4,
+   "note": "qemu TCG: emulated timings"
+  },
+  "armv7": {
+   "rc": 0,
+   "checks": "24/24",
+   "failed": [],
+   "blocks": {
+    "install": {
+     "file": "edgeslot:README.md",
+     "lines": 4
+    },
+    "example": {
+     "file": "edgeslot:README.md",
+     "lines": 3
+    },
+    "fleet-server": {
+     "file": "docs/FLEET.md",
+     "lines": 7
+    },
+    "fleet-ca": {
+     "file": "docs/FLEET.md",
+     "lines": 3
+    },
+    "fleet-cert": {
+     "file": "docs/FLEET.md",
+     "lines": 7
+    },
+    "fleet-tls": {
+     "file": "docs/FLEET.md",
+     "lines": 31
+    },
+    "fleet-device-ca": {
+     "file": "docs/FLEET.md",
+     "lines": 2
+    },
+    "fleet-device": {
+     "file": "docs/FLEET.md",
+     "lines": 5
+    }
+   },
+   "emulated_ms": {
+    "install": 16370,
+    "example": 18120,
+    "server": 23100,
+    "fleet-ca": 840,
+    "fleet-cert": 2390,
+    "fleet-tls": 7700,
+    "fleet-device-ca": 37010,
+    "device": 33840
+   },
+   "seconds": {
+    "to_boot_script": 51.9,
+    "total": 303.6
+   },
+   "wall_s": 453.4,
+   "note": "qemu TCG: emulated timings"
+  }
+ },
+ "frozen_report": {
+  "current": [
+   "2026-12",
+   null
+  ],
+  "frozen": {
+   "2026-10": {
+    "intact": true,
+    "sites": 4,
+    "csv_matches": true,
+    "json_matches": true,
+    "json_sha256": "5607825be594e2e0d1ba14cf4a9a9145dfccdd3c4727e20b921b58faba66d026"
+   },
+   "2026-11": {
+    "intact": true,
+    "sites": 4,
+    "csv_matches": true,
+    "json_matches": true,
+    "json_sha256": "c499a31bacfac7294158127460e77efd669ea5c64f8d143e15c638e85c499419"
+   }
+  },
+  "scoped": [
+   [
+    "izmir"
+   ],
+   null,
+   403
+  ],
+  "not_frozen": 404,
+  "events": 2,
+  "event_digests": true,
+  "verify": [
+   0,
+   "hain intact, signed at 1798086673 by server key 9c8dbb8d2ad926bbd92c171e8e0745707242795979a459e617bf25787a18e0cd (named by the file: compare it with server.pub)"
+  ],
+  "after_restart": true,
+  "events_after_restart": 2,
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  }
+ },
+ "history": {
+  "izmir": {
+   "status": 200,
+   "group": "izmir",
+   "samples": 2880,
+   "devices_in_site": 6,
+   "max_devices": 6
+  },
+  "two_labels": 403,
+  "admin_group": 200,
+  "example": {
+   "count_one_sample_ms": 0.21,
+   "devices": 10000,
+   "groups": 64,
+   "history_bin_bytes_with": 3974472,
+   "history_bin_bytes_without": 103752,
+   "history_bin_groups_bytes": 3870720,
+   "rss_groups_kb": 5988,
+   "samples": 2880,
+   "values": 64
+  },
+  "example_ms_per_sample": 0.21
+ },
+ "history_journal": {
+  "devices": 10000,
+  "keys": 8,
+  "snapshot_bytes": 198030072,
+  "snapshot_ms": 1144.0,
+  "journal_bytes": 5710096,
+  "journal_ms": 127.0,
+  "lock_hold_one_ms": 68.350489,
+  "lock_hold_chunk_ms": 0.279651,
+  "journal_hold_ms": 0.251133,
+  "read_ms": 1243.0,
+  "bytes_per_day_5min": 4812988800.0,
+  "bytes_per_day_snapshots_only": 57032660736.0,
+  "same_after_reload": true
+ },
+ "idle": {
+  "history_thread_policy": 5,
+  "sched_idle": 5
+ },
+ "import_changes": {
+  "import": [
+   200,
+   3
+  ],
+  "list": [
+   3,
+   3,
+   false
+  ],
+  "device_page": {
+   "room": [
+    null,
+    "B2"
+   ],
+   "team": [
+    null,
+    "field-ops"
+   ]
+  },
+  "export_changes": 3,
+  "verify": [
+   0,
+   "vqwb7e/import-export.jsonl: 53 events, chain intact, signed at 1798086687 by server key f0e2654d0752380b2442207bbfb34a64b5de98165261fa8f48a5f4ed4a10015a (named by the file: compare it with server.pub)"
+  ],
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 6.8
+  }
+ },
+ "journal": {
+  "devices": 10000,
+  "days": 35,
+  "journal_bytes": 2506,
+  "journal_ms": 33.1,
+  "read_ms": 95.6,
+  "same_after_reload": true,
+  "before_bytes": 310080,
+  "target_bytes": 40000,
+  "units": {
+   "ok": true,
+   "tests": 10,
+   "s": 0.1
+  }
+ },
+ "journal_units": {
+  "the_journal_has_what": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  },
+  "a_change_to_many_is_whole": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  },
+  "a_reload_keeps_what": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  },
+  "a_worker_waiting_for_the_disk": {
+   "ok": true,
+   "tests": 1,
+   "s": 1.1
+  },
+  "a_change_is_settled": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.2
+  }
+ },
+ "key_handover": {
+  "rc": 0,
+  "checks": {
+   "0_all_run_1.0.0_with_the_old_key": true,
+   "1_package_signed_by_both": true,
+   "1_d1_d2_trust_both_and_run_1.1.0": true,
+   "2_all_three_trust_only_the_new_key_and_run_1.2.0": true,
+   "2_d3_away_for_step_1_caught_up": true,
+   "3_old_key_package_refused_everywhere": true,
+   "4_another_trusted_key_cannot_revoke_the_release_key": true,
+   "4_a_list_held_back_is_reported": true
+  },
+  "agent_messages": 6,
+  "seconds": 25.8,
+  "dist_unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  }
+ },
+ "key_handover_oci": {
+  "rc": 0,
+  "checks": {
+   "0_all_run_1.0.0_with_the_old_key": true,
+   "1_package_signed_by_both": true,
+   "1_d1_d2_trust_both_and_run_1.1.0": true,
+   "2_all_three_trust_only_the_new_key_and_run_1.2.0": true,
+   "2_d3_away_for_step_1_caught_up": true,
+   "3_old_key_package_refused_everywhere": true,
+   "4_another_trusted_key_cannot_revoke_the_release_key": true,
+   "4_a_list_held_back_is_reported": true
+  },
+  "agent_messages": 6,
+  "seconds": 3.8,
+  "dist_unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 19.8
+  }
+ },
+ "killed": {
+  "runs": [
+   {
+    "ok": true,
+    "tests": 1,
+    "s": 2.3
+   },
+   {
+    "ok": true,
+    "tests": 1,
+    "s": 2.3
+   },
+   {
+    "ok": true,
+    "tests": 1,
+    "s": 2.3
+   },
+   {
+    "ok": true,
+    "tests": 1,
+    "s": 2.3
+   },
+   {
+    "ok": true,
+    "tests": 1,
+    "s": 2.3
+   }
+  ]
+ },
+ "lock": {
+  "runs": 40,
+  "passed": 40,
+  "slowest_s": 34.1,
+  "failures": [],
+  "unit": {
+   "ok": true,
+   "tests": 2,
+   "s": 11.3
+  }
+ },
+ "lockout": {
+  "user_rc": 0,
+  "attacker": {
+   "401": 10,
+   "429": 5
+  },
+  "attacker_right_password": 429,
+  "user_other_address": 200
+ },
+ "long_run": {
+  "long": {
+   "file": "2026-12-24-long-run.json",
+   "seconds": 4800,
+   "warmup_s": 3300,
+   "calendar_days": 1183.8,
+   "passed": true,
+   "months_frozen": 39
+  },
+  "short": {
+   "rc": 0,
+   "failed": [],
+   "seconds": 240,
+   "plugins_killed": 16,
+   "updates": 4,
+   "heartbeats": {
+    "calendar": {
+     "latency_ms": {
+      "max": 13.867,
+      "p50": 0.65,
+      "p90": 1.137,
+      "p99": 4.359
+     },
+     "errors": {
+      "401": 3
+     },
+     "heartbeats": 12001
+    },
+    "fleet": {
+     "latency_ms": {
+      "max": 80.526,
+      "p50": 0.563,
+      "p90": 1.19,
+      "p99": 54.832
+     },
+     "errors": {},
+     "heartbeats": 120001
+    }
+   },
+   "refused": {}
+  }
+ },
+ "many_records": {
+  "rc": 0,
+  "devices": 10000,
+  "limit_ms": 100,
+  "longest_heartbeat_ms": {
+   "quiet": 4.749,
+   "labels": 25.679,
+   "csv": 64.045,
+   "wave": 69.262,
+   "rollback": 36.799,
+   "actions": 81.343,
+   "offline": 50.483
+  }
+ },
+ "net_faults": {
+  "rc": 0,
+  "passed": "35/35"
+ },
+ "oidc": {
+  "sso": {
+   "enabled": true,
+   "label": "Mock IdP"
+  },
+  "iris": {
+   "start": 302,
+   "pkce": true,
+   "idp": 302,
+   "callback": 200,
+   "operator": "iris-op",
+   "role": "operator",
+   "scope": {
+    "site": "izmir"
+   },
+   "devices": [
+    "izmir",
+    "izmir"
+   ]
+  },
+  "replay": 400,
+  "bob": [
+   401,
+   false,
+   true
+  ],
+  "password": 401,
+  "users": [
+   [
+    "iris-op",
+    "operator",
+    true
+   ]
+  ],
+  "events": {
+   "session.login": 1,
+   "session.failed": 2
+  },
+  "unit": {
+   "ok": true,
+   "tests": 2,
+   "s": 3.9
+  }
+ },
+ "panel_xss": {
+  "shown_as_text_on": [
+   "overview",
+   "devices",
+   "devices/d88a8c70a5b8e",
+   "groups",
+   "activity",
+   "enroll",
+   "configs",
+   "sites",
+   "device-live",
+   "config-diff",
+   "sites-report-devices"
+  ],
+  "became_markup_on": [],
+  "page_errors": [],
+  "ok": true,
+  "tail": null
+ },
+ "power_cut": {
+  "rc": 0,
+  "cuts": 12,
+  "changes": 328,
+  "installs": 45,
+  "control_lost": "12/12",
+  "problems": []
+ },
+ "qr": {
+  "ok": true,
+  "zbarimg": true,
+  "out": "qr: 12 symbols, 0 failures (zbarimg decoded each)"
+ },
+ "release_ci": {
+  "public_commit": "b39d7bcb236c",
+  "release_s": 165.6,
+  "release": 0,
+  "repro_lines": [
+   "release: reproducibility: 0 differing binaries",
+   "release_fleet: reproducibility: 0 differing binaries"
+  ],
+  "verified": [
+   "release_ci: 4 slots verified, signed, /tmp/tmp.Z6Q5fHCOTW/runtime-dist/",
+   "release_fleet_ci: 5 slots verified, UNSIGNED, /tmp/es-g35rel-hy3jhbh7/dist/"
+  ],
+  "files": 19,
+  "install_fleet": {
+   "rc": 0,
+   "pass": 19,
+   "fail": []
+  },
+  "install_sh": {
+   "rc": 0,
+   "pass": 24,
+   "fleet": [
+    "fleet_install",
+    "fleet_repo_key",
+    "fleet_enrolled",
+    "fleet_token_private",
+    "fleet_unit_hardening",
+    "fleet_units",
+    "fleet_bad_token_refused",
+    "fleet_purge"
+   ],
+   "fail": []
+  }
+ },
+ "release_two_keys": {
+  "rc": 0,
+  "seconds": 60.1,
+  "verified": [
+   "release_ci: 4 slots verified, signed, /tmp/tmp.cp3HWknBJT/runtime-dist/",
+   "release_fleet_ci: 5 slots verified, signed, /tmp/es-g36keys-fj9mk5jl/dist/"
+  ],
+  "pubs": [
+   "new.pub",
+   "old.pub"
+  ],
+  "slots_signed_by_both": {
+   "edgeslot-0.1.0.slot": true,
+   "edgeslot-fleet-0.1.0.slot": true,
+   "edgeslotd-0.1.0.slot": true,
+   "meter-0.1.0.slot": true,
+   "uplink-0.1.0.slot": true
+  }
+ },
+ "report": {
+  "self_approve": 403,
+  "approve": 200,
+  "reject": 200,
+  "viewer": 403,
+  "operator": 403,
+  "summary": {
+   "access_denied": 2,
+   "approved": 1,
+   "four_eyes_violations": 0,
+   "logins_failed": 0,
+   "pending": 1,
+   "proposals": 3,
+   "rejected": 1,
+   "wait_max": 2,
+   "wait_median": 2,
+   "withdrawn": 0
+  },
+  "pairs": [
+   [
+    "olga",
+    "approved",
+    "bea",
+    2
+   ],
+   [
+    "olga",
+    "rejected",
+    "ada",
+    0
+   ],
+   [
+    "olga",
+    "pending",
+    "",
+    null
+   ]
+  ],
+  "csv_rows": 3,
+  "verify": {
+   "rc": 0,
+   "out": [
+    "/tmp/es-gate36-it2ri6u0/report-head.json: anchored line found at line 25"
+   ]
+  },
+  "head_count": 25,
+  "head_signed": true,
+  "unit": {
+   "ok": true,
+   "tests": 2,
+   "s": 0.1
+  }
+ },
+ "rss": {
+  "devices": 10000,
+  "history_devices": 10000,
+  "seconds": 180,
+  "quiet_ms": {
+   "max": 10.17,
+   "p50": 0.53,
+   "p90": 0.664,
+   "p99": 1.399
+  },
+  "writing_ms": {
+   "max": 11.469,
+   "p50": 0.577,
+   "p90": 0.712,
+   "p99": 1.619
+  },
+  "errors": {},
+  "writes": 20,
+  "max_hold_ms": 1,
+  "rss_quiet_max_kb": 568092,
+  "rss_writing_max_kb": 585272,
+  "rss_write_extra_kb": 17180,
+  "snapshot_bytes": 198030072
+ },
+ "scope_scan": {
+  "setup": {
+   "foreign_config": "cf14adce597",
+   "own_config": "c052756f0d1",
+   "foreign_action": "b347fb80bf9",
+   "foreign_rollout": "rfae9607084",
+   "devices": [
+    6,
+    18
+   ]
+  },
+  "asked": 152,
+  "scoped_status": {
+   "200": 58,
+   "403": 16,
+   "404": 24,
+   "409": 2
+  },
+  "control_admin_sees": 39,
+  "leaks": [],
+  "unexpected": [],
+  "ok": true,
+  "tail": null
+ },
+ "scoped": {
+  "devices": {
+   "fleet": 6,
+   "izmir": 2,
+   "seen": 2,
+   "only_izmir": true
+  },
+  "summary_devices": 2,
+  "groups_text": true,
+  "events_foreign": 0,
+  "events": 4,
+  "codes": {
+   "other_device": 404,
+   "other_restart": 404,
+   "rollout_all": 403,
+   "history": 403,
+   "enroll": 403,
+   "export": 403,
+   "csv": 403,
+   "own_device": 200
+  },
+  "info_scope": {
+   "site": "izmir"
+  },
+  "denied_logged": 5,
+  "unit": {
+   "ok": true,
+   "tests": 9,
+   "s": 5.7
+  }
+ },
+ "sessions": {
+  "listed": [
+   2,
+   1,
+   "password",
+   "127.0.0.1"
+  ],
+  "close_one": [
+   200,
+   401,
+   200
+  ],
+  "everywhere_else": [
+   200,
+   1,
+   401,
+   200
+  ],
+  "sso": {
+   "callback": 200,
+   "max_age": true,
+   "sso_user": true,
+   "via": "sso",
+   "secs": 3600,
+   "after_close": 401
+  },
+  "close_events": 3,
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.2
+  }
+ },
+ "site_devices": {
+  "ankara": {
+   "status": 200,
+   "value": "ankara",
+   "counted": 6,
+   "listed": 6,
+   "kept_days": 35,
+   "worst": [
+    [
+     "ankara-line-24",
+     0.0,
+     0,
+     49231
+    ],
+    [
+     "ankara-gw-20",
+     97.81,
+     55,
+     180
+    ],
+    [
+     "ankara-hvac-16",
+     97.9,
+     52,
+     180
+    ]
+   ]
+  },
+  "sorted": true,
+  "all_ankara": true,
+  "izmir_own": [
+   200,
+   6
+  ],
+  "izmir_other": 404,
+  "size": {
+   "added_bytes": 4390000,
+   "days": 35,
+   "devices": 10000,
+   "first_sample_ms": 3.8,
+   "history_bytes_with": 4390072,
+   "history_bytes_without": 72,
+   "journal_bytes": 2506,
+   "journal_ms": 43.7,
+   "loaded": "history: 0 fleet samples, metrics of 0 devices, field data of 0 devices, 1 journal records",
+   "read_ms": 131.4,
+   "rss_added_kb": 3364,
+   "same_after_reload": true,
+   "sample_ms": 0.7,
+   "site_devices": 157,
+   "worst_listed": 20,
+   "worst_query_ms": 2.0,
+   "write_ms_with": 65.8,
+   "write_ms_without": 0.7
+  },
+  "unit": [
+   {
+    "ok": true,
+    "tests": 2,
+    "s": 0.1
+   },
+   {
+    "ok": true,
+    "tests": 1,
+    "s": 0.2
+   }
+  ]
+ },
+ "sites": {
+  "admin": {
+   "status": 200,
+   "by": "site",
+   "sites": [
+    [
+     "ankara",
+     6,
+     5,
+     1,
+     81.6,
+     96
+    ],
+    [
+     "bursa",
+     6,
+     6,
+     1,
+     98.4,
+     96
+    ],
+    [
+     "kocaeli",
+     6,
+     6,
+     1,
+     98.8,
+     96
+    ],
+    [
+     "izmir",
+     6,
+     6,
+     0,
+     98.4,
+     96
+    ]
+   ]
+  },
+  "sorted": true,
+  "izmir": [
+   200,
+   [
+    "izmir"
+   ]
+  ],
+  "other_label": 403,
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  }
+ },
+ "sites_report": {
+  "months": [
+   "2026-10",
+   "2026-11",
+   "2026-12"
+  ],
+  "admin": {
+   "status": 200,
+   "by": "site",
+   "month": "2026-11",
+   "fleet_online": 93.55,
+   "sites": [
+    [
+     "ankara",
+     80.47,
+     305,
+     100.0,
+     "2026-11-02"
+    ],
+    [
+     "bursa",
+     97.85,
+     376,
+     100.0,
+     "2026-11-29"
+    ],
+    [
+     "izmir",
+     97.6,
+     342,
+     100.0,
+     "2026-11-09"
+    ],
+    [
+     "kocaeli",
+     98.27,
+     373,
+     100.0,
+     "2026-11-17"
+    ]
+   ]
+  },
+  "csv": [
+   200,
+   6,
+   "site,online_percent,problem_percent,outages,offline_device_hours,worst_day,worst_day_online_percent,measured_percent"
+  ],
+  "izmir": [
+   200,
+   [
+    "izmir"
+   ]
+  ],
+  "other_label": 403,
+  "bad_month": 400,
+  "no_groups": 400,
+  "size": {
+   "add_sample_us": 9.9,
+   "added_bytes": 1066400,
+   "days": 400,
+   "devices": 10000,
+   "history_bytes_with": 1066472,
+   "history_bytes_without": 72,
+   "journal_bytes": 2762,
+   "journal_ms": 1.6,
+   "loaded": "history: 0 fleet samples, metrics of 0 devices, field data of 0 devices, 1 journal records",
+   "read_ms": 12.4,
+   "rows": 26000,
+   "rss_added_kb": 2252,
+   "same_after_reload": true,
+   "sites": 64,
+   "write_ms_with": 15.9,
+   "write_ms_without": 2.1
+  },
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.4
+  }
+ },
+ "slow_fsync": {
+  "rc": 0,
+  "passed": true,
+  "devices": 10000,
+  "limit_ms": 50,
+  "longest_heartbeat_ms": {
+   "singles": 22.763,
+   "enroll": 31.161,
+   "offline": 23.934,
+   "rollout": 49.031
+  },
+  "wrong": []
+ },
+ "tls_load": {
+  "documented-1000": {
+   "errors": {},
+   "wait_errors": 0,
+   "latency_ms": {
+    "max": 23.003,
+    "p50": 3.495,
+    "p90": 3.977,
+    "p99": 7.428
+   },
+   "waiting": {
+    "min": 1000,
+    "max": 1000
+   },
+   "heartbeats": 1501,
+   "nginx_pss_max_kb": 50621,
+   "failed": null
+  },
+  "documented-5000": {
+   "errors": {},
+   "wait_errors": 0,
+   "latency_ms": {
+    "max": 51.353,
+    "p50": 2.71,
+    "p90": 4.999,
+    "p99": 38.903
+   },
+   "waiting": {
+    "min": 5000,
+    "max": 5000
+   },
+   "heartbeats": 7501,
+   "nginx_pss_max_kb": 156417,
+   "failed": null
+  }
+ },
+ "tmp": {
+  "unit": {
+   "ok": true,
+   "tests": 153,
+   "s": 15.3
+  },
+  "new_in_tmp": [],
+  "check_sh_cleans_old": true
+ },
+ "tokens": {
+  "create": [
+   201,
+   true
+  ],
+  "alert_s": 1.0,
+  "rotate_grace": [
+   200,
+   200,
+   200
+  ],
+  "rotate_now": [
+   200,
+   401,
+   "token_rotated",
+   200
+  ],
+  "unit": {
+   "ok": true,
+   "tests": 1,
+   "s": 0.1
+  }
+ },
+ "upgrade": {
+  "from_faz30": {
+   "old_commit": "d0bd3c8",
+   "old_format": 0,
+   "upgrade_line": "edgeslot-fleet: data folder upgraded from format 0 to 3; the backup before it: /tmp/es-upgrade-ztu9x0_n/data/upgrade-backups/1798096510-from-format-0.esfb",
+   "same": {
+    "devices": true,
+    "configs": true,
+    "alert_rules": true
+   },
+   "history": [
+    [
+     2880,
+     1798010138
+    ],
+    [
+     2880,
+     1798010138
+    ]
+   ],
+   "once": true,
+   "unchanged": true,
+   "ok": true,
+   "tail": null
+  },
+  "from_faz34": {
+   "old_commit": "9f6c42c",
+   "old_format": 1,
+   "upgrade_line": "edgeslot-fleet: data folder upgraded from format 1 to 3; the backup before it: /tmp/es-upgrade-0tkdm2ja/data/upgrade-backups/1798096558-from-format-1.esfb",
+   "same": {
+    "devices": true,
+    "configs": true,
+    "alert_rules": true
+   },
+   "history": [
+    [
+     2880,
+     1798010186
+    ],
+    [
+     2880,
+     1798010186
+    ]
+   ],
+   "once": true,
+   "unchanged": true,
+   "ok": true,
+   "tail": null
+  }
+ },
+ "version": {
+  "public_version": "0.1.0",
+  "fleet_version": "0.1.0",
+  "changelog": {
+   "public": "0.1.0 — 2026-12-23",
+   "fleet": "0.1.0 — 2026-12-23"
+  },
+  "pin": "3278fe789dee",
+  "tags": {
+   "public": {
+    "rc": 0,
+    "v_tags": []
+   },
+   "fleet": {
+    "rc": 0,
+    "v_tags": []
+   }
+  },
+  "notes_install_from_release": true
+ },
+ "vm_systemd": {
+  "rc": 0,
+  "passed": true,
+  "checks": "15/15",
+  "failed": [],
+  "seconds": {
+   "to_first_boot_script": 24.2,
+   "total": 173.3
+  },
+  "emulated_ms": {
+   "install": 12460,
+   "restart": 8380,
+   "device": 13190,
+   "upgrade": 12530
+  },
+  "rss_kb_server_after_reboot": "4588",
+  "wall_s": 203.5,
+  "note": "qemu TCG: emulated timings"
+ },
+ "workflows": {
+  "summary": "workflow_check: 2 workflows ok"
+ },
+ "units": {
+  "by": "scripts/check.sh, stage test (cargo test --workspace), the same tree"
+ },
+ "pass": 57,
+ "total": 58,
+ "note": "Run in parts (--only) over a morning. version fails: it wants the v0.1.0 tag in both repositories, and the release is not published. The data format 3 of faz-41/00 and the journal fix for commands came in between: the VM checks and power_cut ran after the fix and before the format, what measures time and the upgrade after both; the 80 minute long run (2026-12-24-long-run.json) used the code before both.",
+ "first_run": {
+  "tls_load": "waiting devices dipped to 4896 of 5000 for one sample (limit 4900); again on a quiet machine: 5000. The server from before faz-40/02 dips the same way (980 of 1000)."
+ }
+}
