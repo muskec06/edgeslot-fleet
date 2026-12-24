@@ -35,7 +35,7 @@ From the release files (scripts/release_fleet.sh output, with the runtime releas
 
 <!-- vm-check fleet-server -->
 ```sh
-RELEASE=https://releases.example/edgeslot-fleet/0.1.0
+RELEASE=https://releases.example/edgeslot-fleet/0.1.1
 FLEET=https://fleet.example
 REPO=https://repo.example/edge/
 curl -fsSLO "$RELEASE/install_fleet.sh"
@@ -239,6 +239,9 @@ with this server and devices of this version with a 0.1.0 server
 device goes forward and back on its own folders. `python3
 scripts/version_change.py` (faz-41/00) tries all of it with the binaries
 of release 0.1.0, a killed server and the way back included.
+`python3 scripts/release_update.py` (faz-41/02) does it with the release
+files: `install.sh` over 0.1.0, the agent and the runtime updating
+themselves from the channel and by rollout, broken versions that go back.
 `python3 scripts/upgrade_check.py` runs the whole path from the phase 30
 server to this one (built from the public repository's history,
 EDGESLOT_PUBLIC, default ../edgeslot).

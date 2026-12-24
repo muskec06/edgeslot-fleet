@@ -1,5 +1,12 @@
 # faz-40
 
+### faz-40/03-faz40-kapisi — tamam (5e82143)
+- Kapı: scripts/gate_faz40.py 57/58 → results/2026-12-24-gate-faz40.json (parçalar hâlinde; hangi kontrolün hangi kodla koştuğu dosyada). Kırmızı `version`: `v0.1.0` etiketi yok, Release'i kullanıcı açacak; kontrol gevşetilmedi
+- 80 dakikalık uzun koşu 40/02'nin koduyla yeniden: geçti (`results/2026-12-24-long-run.json`)
+- Kapıda bulunan (düzeltildi): sunucu çöktükten sonra kapalıyken `admin user/token` ile yapılan değişikliği sonraki açılışta günlükteki eski kayıt ezebiliyordu; komut artık önce günlüğü boşaltır. Sunucu günlüğü açılışın ilk anından kullanır
+- Rapor: docs/reports/2026-12-24-faz-40-faz-sonu.md
+- Açık/sorun: yavaş diskte yayın ölçümü yüklü makinede sınırın dibinde (49/50 ms)
+
 ### faz-40/02-tek-kayit-kilidi — tamam (edb6824)
 - Ne var: hiçbir `fsync` depo kilidi altında değil; onay yine elektrik kesintisine dayanır. Günlük (`journal.rs`) her kayıt türünü, silmeyi ve yayın farkını taşır; açılışta sırayla yeniden yapılır
 - `scripts/slow_fsync.py` (her `fsync` 200 ms, 10 000 cihaz, x86): en uzun nabız 604/419/26 941/3 659 ms → 20/17/21/39 ms (tekil/kayıt/çevrimdışı/yayın), SIGKILL sonrası 0 kayıp; `results/2026-12-24-slow-fsync.json`. `check.sh`'te küçük hâli `slow-fsync`

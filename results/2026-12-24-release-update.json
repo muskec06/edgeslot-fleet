@@ -1,0 +1,126 @@
+{
+ "step": "faz-41/02-surum-hazirligi",
+ "date": "2026-12-24",
+ "machine": "x86_64, 4 CPUs; board: not measured",
+ "old": "0.1.0",
+ "new": "0.1.1",
+ "passed": true,
+ "count": "23/23",
+ "checks": [
+  {
+   "check": "install: 0.1.0 installed from its files, enrolled, the plugin runs",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "install: install.sh over it",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "install: install.sh over it: runtime and agent run 0.1.1, same processes",
+   "ok": true,
+   "note": "2.2 s"
+  },
+  {
+   "check": "install: install.sh over it: plugin and device stay",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "install: 0.1.0's install.sh over that",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "install: 0.1.0's install.sh over that: runtime and agent run 0.1.0, same processes",
+   "ok": true,
+   "note": "2.2 s"
+  },
+  {
+   "check": "install: 0.1.0's install.sh over that: plugin and device stay",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "channel: 0.1.0 installed from its files, enrolled, the plugin runs",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "channel: runtime and agent update themselves, same processes",
+   "ok": true,
+   "note": "2.8 s"
+  },
+  {
+   "check": "channel: both are kept after their trial",
+   "ok": true,
+   "note": "34.6 s"
+  },
+  {
+   "check": "channel: the server shows the new version",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "channel: plugin and device stay",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "rollout: 0.1.0 installed from its files, enrolled, the plugin runs",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "rollout: the agent",
+   "ok": true,
+   "note": "done, 37.2 s"
+  },
+  {
+   "check": "rollout: the plugin did not notice",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "rollout: the runtime",
+   "ok": true,
+   "note": "done, 37.1 s"
+  },
+  {
+   "check": "rollout: a broken edgeslotd rolls back by itself and its rollout is rolled back",
+   "ok": true,
+   "note": "rolled_back, 6.0 s, runs 0.1.1"
+  },
+  {
+   "check": "rollout: after the broken edgeslotd plugin and device go on",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "rollout: a broken edgeslot rolls back by itself and its rollout is rolled back",
+   "ok": true,
+   "note": "rolled_back, 6.4 s, runs 0.1.1"
+  },
+  {
+   "check": "rollout: after the broken edgeslot plugin and device go on",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "rollout: edgeslotd back to 0.1.0",
+   "ok": true,
+   "note": "done, 36.9 s"
+  },
+  {
+   "check": "rollout: edgeslot back to 0.1.0",
+   "ok": true,
+   "note": "done, 39.3 s"
+  },
+  {
+   "check": "rollout: plugin and device stay",
+   "ok": true,
+   "note": ""
+  }
+ ]
+}

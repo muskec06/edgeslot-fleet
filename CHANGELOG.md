@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.1 — not released yet
+
+Corrections to 0.1.0, with the same fleet protocol: server and devices may
+be updated in any order. Tested as 0.1.0 was: x86 and emulated ARM, not on
+a real board yet.
+
 - A device whose clock is wrong is no longer refused for good: the answer
   names the server's time, signed for that request, and the agent (from
   the next release on) goes on with it. The system clock is not touched.

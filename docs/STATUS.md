@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-41/02-surum-hazirligi
-**Rapor sayacı:** 2/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-41/03-faz41-kapisi
+**Rapor sayacı:** 3/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-24-faz-40-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 39 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 40 (2026-12-24, x86 + öykünülmüş VM; yayımlanmadı)
 
@@ -64,7 +64,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | tamam | (0089d5f) |
 | [01-uzun-kopukluk](steps/faz-41/01-uzun-kopukluk.md) | tamam | (a1b0850) |
-| [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | bekliyor |  |
+| [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | tamam | (bu commit) |
 | [03-faz41-kapisi](steps/faz-41/03-faz41-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -82,6 +82,13 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-41/02-surum-hazirligi — tamam (bu commit)
+- İki depo 0.1.1 (açık depo dafacbe, sabitlendi): Cargo, CHANGELOG "not released yet", yayın notu taslağı docs/release-notes-0.1.1.md. Dört mimari imzasız derlendi (7,5 dk)
+- `scripts/release_update.py` (~3 dk; `--old` imzalı 0.1.0 klasörü): install.sh ile 0.1.0 → 0.1.1 → 0.1.0; kanaldan ve filo yayınıyla ajanın ve çalışma zamanının kendini güncellemesi (aynı süreç, 30 s deneme); açılmayan sürüm kendiliğinden geri döner. `results/2026-12-24-release-update.json` 23/23
+- Sunucu elle denendi: imzalı 0.1.0 `install_fleet.sh` üstüne 0.1.1; yedek alındı, veri biçimi 2 → 3
+- Yayın için kalan: "Release yap" → o commit'ten imzalı derleme, README'de iki adres, GitHub Release (kullanıcı)
+- Açık/sorun: betiğin varsayılan `--old` yolu (0.1.0'ı kaynaktan derler) koşulmadı; kapı 36'nın `version` kontrolü 0.1.0 sayısına bağlı, 41/03'te yenisi yazılacak
+
 ### faz-41/01-uzun-kopukluk — tamam (a1b0850)
 - Ne var: `scripts/long_outage.py` (2,5 dk): üç gün kopukluk (saat atlatarak; ajan ayrıca 2000 kat hızlı saatte), %5 ve %20 paket kaybı (`nft numgen`, ağ ad alanında). `results/2026-12-24-long-outage.json` 20/20
 - Bulunan (düzeltildi, açık depo 3278fe7): ajanın günlüğü; üç günde 28 074 satır → 292 (x86, hızlı saat). Ajanın belleği, dosyaları sabit (4,2 MB, x86)
@@ -93,10 +100,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Bulunan (düzeltildi): 40/02 günlük biçimini değiştirmiş, veri biçimi numarasını artırmamıştı; artık 3
 - docs/FLEET.md "Upgrading": karışık sürümler ve dönüş yolu
 - Açık/sorun: çalışma zamanının ve ajanın kendini güncellemesi (OTA) yeni sürüm numarası ister, 41/02'de sınanacak
-
-### faz-40/03-faz40-kapisi — tamam (5e82143)
-- Kapı: scripts/gate_faz40.py 57/58 → results/2026-12-24-gate-faz40.json (parçalar hâlinde; hangi kontrolün hangi kodla koştuğu dosyada). Kırmızı `version`: `v0.1.0` etiketi yok, Release'i kullanıcı açacak; kontrol gevşetilmedi
-- 80 dakikalık uzun koşu 40/02'nin koduyla yeniden: geçti (`results/2026-12-24-long-run.json`)
-- Kapıda bulunan (düzeltildi): sunucu çöktükten sonra kapalıyken `admin user/token` ile yapılan değişikliği sonraki açılışta günlükteki eski kayıt ezebiliyordu; komut artık önce günlüğü boşaltır. Sunucu günlüğü açılışın ilk anından kullanır
-- Rapor: docs/reports/2026-12-24-faz-40-faz-sonu.md
-- Açık/sorun: yavaş diskte yayın ölçümü yüklü makinede sınırın dibinde (49/50 ms)
