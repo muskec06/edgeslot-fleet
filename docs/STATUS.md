@@ -63,7 +63,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-ag-ve-saat](steps/faz-40/00-ag-ve-saat.md) | tamam | (6a4b2cf) |
 | [01-cihaz-uyarilari](steps/faz-40/01-cihaz-uyarilari.md) | tamam | (1bfa73f) |
-| [02-tek-kayit-kilidi](steps/faz-40/02-tek-kayit-kilidi.md) | tamam | (bu commit) |
+| [02-tek-kayit-kilidi](steps/faz-40/02-tek-kayit-kilidi.md) | tamam | (edb6824) |
 | [03-faz40-kapisi](steps/faz-40/03-faz40-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -81,7 +81,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-40/02-tek-kayit-kilidi — tamam (bu commit)
+### faz-40/02-tek-kayit-kilidi — tamam (edb6824)
 - Ne var: hiçbir `fsync` depo kilidi altında değil; onay yine elektrik kesintisine dayanır. Günlük (`journal.rs`) her kayıt türünü, silmeyi ve yayın farkını taşır; açılışta sırayla yeniden yapılır
 - `scripts/slow_fsync.py` (her `fsync` 200 ms, 10 000 cihaz, x86): en uzun nabız 604/419/26 941/3 659 ms → 20/17/21/39 ms (tekil/kayıt/çevrimdışı/yayın), SIGKILL sonrası 0 kayıp; `results/2026-12-24-slow-fsync.json`. `check.sh`'te küçük hâli `slow-fsync`
 - Elektrik kesintisi yeniden: 24 kesinti, 719 değişiklik, 0 kayıp (`results/2026-12-24-power-cut.json`, öykünülmüş). Dolu disk 21/21, bozuk disk 70/70; 10 000 cihazda en uzun nabız 64 ms (sınır 100)
