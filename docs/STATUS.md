@@ -4,8 +4,8 @@ Her oturum aşağıdaki tabloda ilk "bekliyor" veya "yarım" adımı uygular.
 Kurallar: CLAUDE.md → "Oturum düzeni". Faz bitince sonraki fazın tablosu buraya
 docs/steps/<faz>/ dosya adlarından kurulur.
 
-**Sıradaki adım:** faz-41/00-surum-gecisi
-**Rapor sayacı:** 0/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
+**Sıradaki adım:** faz-41/01-uzun-kopukluk
+**Rapor sayacı:** 1/4 tamamlanan adım (4'te ara rapor; faz sonunda faz raporu)
 **Son rapor:** docs/reports/2026-12-24-faz-40-faz-sonu.md
 **Tamamlanan fazlar:** Faz 0 (2026-12-03, x86), Faz 1 (2026-12-04, sanal donanım, D-049), Faz 2 (2026-12-04, sanal donanım), Faz 3 (2026-12-04, sanal donanım; yayın yok, D-062), Faz 4 (2026-12-05, sanal donanım), Faz 5 (2026-12-05, sanal donanım), Faz 6 (2026-12-05, x86 + registry:2), Faz 7 (2026-12-05, x86 + registry:2), Faz 8 (2026-12-05, sanal + ARM öykünme/bulut VM), Faz 9 (2026-12-06, x86 + aarch64 bulut VM), Faz 10 (2026-12-06, x86), Faz 11 (2026-12-06, x86 + aarch64 bulut VM), Faz 12 (2026-12-07, x86 + aarch64 bulut VM), Faz 13 (2026-12-07, x86 + aarch64 bulut VM), Faz 14 (2026-12-07, x86 + aarch64 bulut VM), Faz 15 (2026-12-08, x86 + aarch64 bulut VM), Faz 16 (2026-12-08, x86 + aarch64 bulut VM), Faz 17 (2026-12-08, x86 + aarch64 bulut VM), Faz 18 (2026-12-08, x86), Faz 19 (2026-12-08, x86), Faz 20 (2026-12-09, x86), Faz 21 (2026-12-09, x86), Faz 22 (2026-12-10, x86), Faz 23 (2026-12-10, x86), Faz 24 (2026-12-10, x86), Faz 25 (2026-12-11, x86), Faz 26 (2026-12-11, x86), Faz 27 (2026-12-12, x86), Faz 28 (2026-12-12, x86), Faz 29 (2026-12-12, x86), Faz 30 (2026-12-13, x86), Faz 31 (2026-12-13, x86), Faz 32 (2026-12-14, x86), Faz 33 (2026-12-14, x86), Faz 34 (2026-12-14, x86), Faz 35 (2026-12-18, x86 + öykünülmüş VM), Faz 36 (2026-12-18, x86 + öykünülmüş VM; 0.1.0 hazır, yayımlanmadı), Faz 37 (2026-12-22, x86 + öykünülmüş VM; yayımlanmadı), Faz 38 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 39 (2026-12-23, x86 + öykünülmüş VM; yayımlanmadı), Faz 40 (2026-12-24, x86 + öykünülmüş VM; yayımlanmadı)
 
@@ -62,7 +62,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | bekliyor |  |
+| [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | tamam | (bu commit) |
 | [01-uzun-kopukluk](steps/faz-41/01-uzun-kopukluk.md) | bekliyor |  |
 | [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | bekliyor |  |
 | [03-faz41-kapisi](steps/faz-41/03-faz41-kapisi.md) | bekliyor |  |
@@ -82,6 +82,12 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
+### faz-41/00-surum-gecisi — tamam (bu commit)
+- Ne var: `scripts/version_change.py` (~1,5 dk), imzalı 0.1.0 dosyalarıyla (`--old`; yoksa 0.1.0 commit'inden derler): karışık sürümler, yayın sürerken öldürülen sunucudan geçiş, geri dönüş, cihazın ileri-geri gidişi. `results/2026-12-24-version-change.json` 44/44
+- Bulunan (düzeltildi): 40/02 günlük biçimini değiştirmiş, veri biçimi numarasını artırmamıştı; artık 3
+- docs/FLEET.md "Upgrading": karışık sürümler ve dönüş yolu
+- Açık/sorun: çalışma zamanının ve ajanın kendini güncellemesi (OTA) yeni sürüm numarası ister, 41/02'de sınanacak
+
 ### faz-40/03-faz40-kapisi — tamam (5e82143)
 - Kapı: scripts/gate_faz40.py 57/58 → results/2026-12-24-gate-faz40.json (parçalar hâlinde; hangi kontrolün hangi kodla koştuğu dosyada). Kırmızı `version`: `v0.1.0` etiketi yok, Release'i kullanıcı açacak; kontrol gevşetilmedi
 - 80 dakikalık uzun koşu 40/02'nin koduyla yeniden: geçti (`results/2026-12-24-long-run.json`)
@@ -95,10 +101,3 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 - Elektrik kesintisi yeniden: 24 kesinti, 719 değişiklik, 0 kayıp (`results/2026-12-24-power-cut.json`, öykünülmüş). Dolu disk 21/21, bozuk disk 70/70; 10 000 cihazda en uzun nabız 64 ms (sınır 100)
 - Yan bulgular: olay günlüğü dönerken eski parçanın `fsync`'i kaçabilirdi; kesintide toplu değişiklik birkaç cihazda kalabilirdi (nabız kuyruğundaki kayıt günlükten önce yazılabiliyordu); ikisi de kapatıldı
 - Açık/sorun: çok yavaş diskte 30 s'de yazılamayan kayıtlar kapanışta `batches/`'te kalır, sunucu bunu yazar; o hâlde eski sürüme dönülmemeli (docs/FLEET.md). Tek cihaz bir değişikliği yine ~0,6 s bekler (üç `fsync`)
-
-### faz-40/01-cihaz-uyarilari — tamam (1bfa73f)
-- Ne var: panelde ve API'de iki yeni uyarı kuralı (cihaz diski, cihaz belleği), yüzde eşikli; sunucunun kendi disk uyarısı inode'u ve salt okunur diski de görür; metrikler `disk_files_free`, `disk_read_only`
-- `scripts/bad_disk.py` (24 sn, dört parça yan yana): inode'u biten ve ext4 hatasıyla salt okunura dönen disk, sunucuda ve cihazda; `results/2026-12-24-bad-disk.json` 70/70. `check.sh`'te `bad-disk` aşaması
-- Bulunup düzeltilen (açık depo): salt okunur diskte ajan hiç başlamıyordu; plugin günlük dosyası açılamayınca başlamıyordu; sürüm ve yapılandırma kalıcı hata sayılıyordu
-- Sunucuda açık çıkmadı: nabızlar sürdü, onaylanan her şey yerinde. Salt okunur diskte yeniden başlatılan sunucu nedenini yazıp kapanır (fsck gerekir)
-- Açık/sorun: 0.1.0 ajanı inode ve salt okunur bilgisini göndermez (boş yer ve belleği gönderir); xfs/btrfs hata durumu denenmedi

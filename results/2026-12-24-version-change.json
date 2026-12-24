@@ -1,0 +1,231 @@
+{
+ "step": "faz-41/00-surum-gecisi",
+ "date": "2026-12-24",
+ "machine": "x86_64, 4 CPUs; board: not measured",
+ "old": "edgeslot-fleet 0.1.0 (commit 67594f035965) (the x86_64 files of the signed release)",
+ "new": "edgeslot-fleet 0.1.0 (commit unknown)",
+ "passed": true,
+ "count": "44/44",
+ "checks": [
+  {
+   "check": "old device, new server: enrolls",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "old device, new server: an update from the repository",
+   "ok": true,
+   "note": "2.2 s"
+  },
+  {
+   "check": "old device, new server: a rollout is done",
+   "ok": true,
+   "note": "4.4 s, 1.0.0"
+  },
+  {
+   "check": "old device, new server: a configuration is applied",
+   "ok": true,
+   "note": "4.0 s"
+  },
+  {
+   "check": "old device, new server: a bulk action restarts the plugin",
+   "ok": true,
+   "note": "201 2.0 s"
+  },
+  {
+   "check": "old device, new server: field data arrives",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "new device, old server: enrolls",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "new device, old server: an update from the repository",
+   "ok": true,
+   "note": "2.0 s"
+  },
+  {
+   "check": "new device, old server: a rollout is done",
+   "ok": true,
+   "note": "4.4 s, 1.0.0"
+  },
+  {
+   "check": "new device, old server: a configuration is applied",
+   "ok": true,
+   "note": "4.0 s"
+  },
+  {
+   "check": "new device, old server: a bulk action restarts the plugin",
+   "ok": true,
+   "note": "201 2.2 s"
+  },
+  {
+   "check": "new device, old server: field data arrives",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "server: opens the folder 0.1.0 was killed on",
+   "ok": true,
+   "note": "fleet: data folder upgraded from format 2 to 3; the backup before it: /tmp/es-ver-j65sae0v/fleet/upgrade-backups/1798091006-from-format-2.esfb\nedgeslot-fleet 0.1.0 listening on http://127.0.0.1:50107\n"
+  },
+  {
+   "check": "server: says so, with a backup",
+   "ok": true,
+   "note": "edgeslot-fleet: data folder upgraded from format 2 to 3; the backup before it: /tmp/es-ver-j65sae0v/fleet/upgrade-backups/1798091006-from-format-2.esfb"
+  },
+  {
+   "check": "server: everything confirmed is there",
+   "ok": true,
+   "note": "45 devices, 0 files in batches/"
+  },
+  {
+   "check": "server: the rollout goes on",
+   "ok": true,
+   "note": "running"
+  },
+  {
+   "check": "server: the device is back, its plugin ran on",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "server: the event chain verifies across both",
+   "ok": true,
+   "note": "ver-j65sae0v/export.jsonl: 220 events, chain intact, signed at 1798091007 by server key e30fbd00625a3f2c381a2a7665039249665ac3e95f33efb2195d2dfe5436ff4e (named by the file: compare it with server.pub)"
+  },
+  {
+   "check": "back: 0.1.0 refuses the folder and says why",
+   "ok": true,
+   "note": "edgeslot-fleet: /tmp/es-ver-j65sae0v/fleet: data format 3, written by edgeslot-fleet 0.1.0 (commit unknown); this is 0.1.0 (data format 2): run that version or a newer one (nothing was changed)"
+  },
+  {
+   "check": "back: ... and leaves it as it was",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "back: 0.1.0 restores the upgrade's backup",
+   "ok": true,
+   "note": "v/back: {\"actions\":0,\"alert-rules\":0,\"alerts\":0,\"bulk-actions\":0,\"configs\":1,\"devices\":45,\"enroll\":66,\"reports\":0,\"rollouts\":1,\"tokens\":1,\"users\":0,\"windows\":0}"
+  },
+  {
+   "check": "back: it serves the devices of that time",
+   "ok": true,
+   "note": "45"
+  },
+  {
+   "check": "back: the device reports to it",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "again: this server opens that one",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "again: the device reports to it",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "device 0.1.0: an update from the repository",
+   "ok": true,
+   "note": "1.8 s"
+  },
+  {
+   "check": "device 0.1.0: a rollout is done",
+   "ok": true,
+   "note": "4.8 s, 1.0.0"
+  },
+  {
+   "check": "device 0.1.0: a configuration is applied",
+   "ok": true,
+   "note": "3.6 s"
+  },
+  {
+   "check": "device 0.1.0: a bulk action restarts the plugin",
+   "ok": true,
+   "note": "201 2.4 s"
+  },
+  {
+   "check": "device 0.1.0: field data arrives",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "device to this version: reports, not enrolled again",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "device to this version: the plugin runs, same version",
+   "ok": true,
+   "note": "1.0.0"
+  },
+  {
+   "check": "device to this version: an update from the repository",
+   "ok": true,
+   "note": "2.0 s"
+  },
+  {
+   "check": "device to this version: a rollout is done",
+   "ok": true,
+   "note": "6.4 s, 2.0.0"
+  },
+  {
+   "check": "device to this version: a configuration is applied",
+   "ok": true,
+   "note": "4.6 s"
+  },
+  {
+   "check": "device to this version: a bulk action restarts the plugin",
+   "ok": true,
+   "note": "201 2.6 s"
+  },
+  {
+   "check": "device to this version: field data arrives",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "device back to 0.1.0: reports, not enrolled again",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "device back to 0.1.0: the plugin runs, same version",
+   "ok": true,
+   "note": "2.0.0"
+  },
+  {
+   "check": "device back to 0.1.0: an update from the repository",
+   "ok": true,
+   "note": "2.0 s"
+  },
+  {
+   "check": "device back to 0.1.0: a rollout is done",
+   "ok": true,
+   "note": "7.0 s, 3.0.0"
+  },
+  {
+   "check": "device back to 0.1.0: a configuration is applied",
+   "ok": true,
+   "note": "4.0 s"
+  },
+  {
+   "check": "device back to 0.1.0: a bulk action restarts the plugin",
+   "ok": true,
+   "note": "201 2.2 s"
+  },
+  {
+   "check": "device back to 0.1.0: field data arrives",
+   "ok": true,
+   "note": ""
+  }
+ ]
+}

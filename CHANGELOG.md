@@ -11,6 +11,8 @@
   read-only.
 - A slow disk no longer keeps heartbeats waiting: no change is fsynced
   while the others wait, and changes made at the same time share one fsync.
+  The data folder becomes format 3 (backed up first); a 0.1.0 server
+  refuses it, and restores that backup.
 
 ## 0.1.0 — 2026-12-23
 
