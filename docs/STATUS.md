@@ -62,7 +62,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00-ag-ve-saat](steps/faz-40/00-ag-ve-saat.md) | tamam | (6a4b2cf) |
-| [01-cihaz-uyarilari](steps/faz-40/01-cihaz-uyarilari.md) | tamam | (bu commit) |
+| [01-cihaz-uyarilari](steps/faz-40/01-cihaz-uyarilari.md) | tamam | (1bfa73f) |
 | [02-tek-kayit-kilidi](steps/faz-40/02-tek-kayit-kilidi.md) | bekliyor |  |
 | [03-faz40-kapisi](steps/faz-40/03-faz40-kapisi.md) | bekliyor |  |
 
@@ -81,7 +81,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-40/01-cihaz-uyarilari — tamam (bu commit)
+### faz-40/01-cihaz-uyarilari — tamam (1bfa73f)
 - Ne var: panelde ve API'de iki yeni uyarı kuralı (cihaz diski, cihaz belleği), yüzde eşikli; sunucunun kendi disk uyarısı inode'u ve salt okunur diski de görür; metrikler `disk_files_free`, `disk_read_only`
 - `scripts/bad_disk.py` (24 sn, dört parça yan yana): inode'u biten ve ext4 hatasıyla salt okunura dönen disk, sunucuda ve cihazda; `results/2026-12-24-bad-disk.json` 70/70. `check.sh`'te `bad-disk` aşaması
 - Bulunup düzeltilen (açık depo): salt okunur diskte ajan hiç başlamıyordu; plugin günlük dosyası açılamayınca başlamıyordu; sürüm ve yapılandırma kalıcı hata sayılıyordu
