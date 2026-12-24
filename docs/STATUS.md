@@ -64,7 +64,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | --- | --- | --- |
 | [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | tamam | (0089d5f) |
 | [01-uzun-kopukluk](steps/faz-41/01-uzun-kopukluk.md) | tamam | (a1b0850) |
-| [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | tamam | (bu commit) |
+| [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | tamam | (8b64705) |
 | [03-faz41-kapisi](steps/faz-41/03-faz41-kapisi.md) | bekliyor |  |
 
 Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-41/02-surum-hazirligi — tamam (bu commit)
+### faz-41/02-surum-hazirligi — tamam (8b64705)
 - İki depo 0.1.1 (açık depo dafacbe, sabitlendi): Cargo, CHANGELOG "not released yet", yayın notu taslağı docs/release-notes-0.1.1.md. Dört mimari imzasız derlendi (7,5 dk)
 - `scripts/release_update.py` (~3 dk; `--old` imzalı 0.1.0 klasörü): install.sh ile 0.1.0 → 0.1.1 → 0.1.0; kanaldan ve filo yayınıyla ajanın ve çalışma zamanının kendini güncellemesi (aynı süreç, 30 s deneme); açılmayan sürüm kendiliğinden geri döner. `results/2026-12-24-release-update.json` 23/23
 - Sunucu elle denendi: imzalı 0.1.0 `install_fleet.sh` üstüne 0.1.1; yedek alındı, veri biçimi 2 → 3
