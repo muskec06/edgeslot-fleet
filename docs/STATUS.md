@@ -63,7 +63,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 | Adım | Durum | Commit |
 | --- | --- | --- |
 | [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | tamam | (0089d5f) |
-| [01-uzun-kopukluk](steps/faz-41/01-uzun-kopukluk.md) | tamam | (bu commit) |
+| [01-uzun-kopukluk](steps/faz-41/01-uzun-kopukluk.md) | tamam | (a1b0850) |
 | [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | bekliyor |  |
 | [03-faz41-kapisi](steps/faz-41/03-faz41-kapisi.md) | bekliyor |  |
 
@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-41/01-uzun-kopukluk — tamam (bu commit)
+### faz-41/01-uzun-kopukluk — tamam (a1b0850)
 - Ne var: `scripts/long_outage.py` (2,5 dk): üç gün kopukluk (saat atlatarak; ajan ayrıca 2000 kat hızlı saatte), %5 ve %20 paket kaybı (`nft numgen`, ağ ad alanında). `results/2026-12-24-long-outage.json` 20/20
 - Bulunan (düzeltildi, açık depo 3278fe7): ajanın günlüğü; üç günde 28 074 satır → 292 (x86, hızlı saat). Ajanın belleği, dosyaları sabit (4,2 MB, x86)
 - Dönüş ~2 s; yapılandırma ve sürüm kendiliğinden gelir, tek uyarı açık kalır ve 2 dk sonra kapanır. %20 kayıpta nabız arası en çok 5 s (önceki koşularda 8–9 s)
