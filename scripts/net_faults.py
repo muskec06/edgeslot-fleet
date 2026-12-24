@@ -176,23 +176,34 @@ class Device:
         self.lab, self.name, self.dir = lab, name, os.path.join(lab.w, name)
         a = lab.a
         self.slots, self.state = os.path.join(self.dir, "slots"), os.path.join(self.dir, "state")
-        os.makedirs(self.slots)
+        os.makedirs(self.slots, exist_ok=True)
         run([a.runtime, "install", lab.first, "--root", self.slots, "--trust", lab.trust])
-        self.log = os.path.join(self.dir, "log")
-        out = open(self.log, "a")
-        env = {**os.environ, **(env or {})}
-        rt = os.path.join(self.dir, "run")
+        # Not on the device's own disk, which may be the broken one.
+        self.log, self.env = os.path.join(lab.w, name + "-device.log"), {**os.environ, **(env or {})}
         self.work = os.path.join(self.state, "meter", "work")
-        lab.procs.append(subprocess.Popen([a.runtime, "run", self.slots, "--state-dir", self.state, "--runtime-root", rt],
-                                          stdout=out, stderr=out, env=env))
+        self.urls, self.off, self.procs = (fleet, repo), off, []
+        self.start()
+
+    def start(self):
+        a, lab = self.lab.a, self.lab
+        out = open(self.log, "a")
+        rt = os.path.join(self.dir, "run")
+        self.daemon = subprocess.Popen([a.runtime, "run", self.slots, "--state-dir", self.state, "--runtime-root", rt],
+                                       stdout=out, stderr=out, env=self.env)
         until(lambda: os.path.isdir(self.work), 10)
-        with open(os.path.join(self.work, "off"), "w") as f:
-            f.write(f"{off}\n")
+        if self.off is not None:
+            with open(os.path.join(self.work, "off"), "w") as f:
+                f.write(f"{self.off}\n")
+                f.flush()
+                os.fsync(f.fileno())
+            self.off = None
+        fleet, repo = self.urls
         self.agent = subprocess.Popen(
             [a.tool, "agent", "--repo", repo, "--every", "2", "--trust", lab.trust, "--cache", os.path.join(self.dir, "cache"),
-             "--root", self.slots, "--runtime-root", rt, "--fleet", fleet, "--enroll-token", lab.enroll, "--device", name,
-             "--device-key", os.path.join(self.dir, "device.key"), "--state-dir", self.state], stdout=out, stderr=out, env=env)
-        lab.procs.append(self.agent)
+             "--root", self.slots, "--runtime-root", rt, "--fleet", fleet, "--enroll-token", lab.enroll, "--device", self.name,
+             "--device-key", os.path.join(self.dir, "device.key"), "--state-dir", self.state], stdout=out, stderr=out, env=self.env)
+        self.procs = [self.daemon, self.agent]
+        lab.procs += self.procs
 
     def version(self):
         return os.path.basename(os.readlink(os.path.join(self.slots, "meter", "current")))

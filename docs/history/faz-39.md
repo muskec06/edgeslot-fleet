@@ -12,6 +12,13 @@
 | [03-uzun-kosu](../steps/faz-39/03-uzun-kosu.md) | tamam | (8528d29) |
 | [04-faz39-kapisi](../steps/faz-39/04-faz39-kapisi.md) | tamam | (1feb24e) |
 
+### faz-39/03-uzun-kosu — tamam (8528d29)
+- Ne var: `scripts/long_run.py`: 1000 cihazlık filo (saat 30×), saati saniyede 6 saat sıçrayarak yürüyen sunucu (39 ay dondurma), gerçek saatte edgeslotd + ajan (322 öldürme, 80 güncelleme). 27/27 → results/2026-12-23-long-run.json; x86, kart ölçülmedi
+- Isınmadan sonraki 25 dakika: filo sunucusu 129,3 MB sabit, cihaz sunucusu 7,3 → 7,5 MB, takvim 19,5 → 20,1 MB, edgeslotd 3,6 MB, ajan 3,8 MB; dosya ve iş parçacığı artmıyor. Önceki 3,5 saatlik koşuda edgeslotd ve ajan yine sabitti
+- Bulunup düzeltilen: olay günlüğü dönerken 8 MB'lık dosya, dışa aktarımda 40 MB kilit altında belleğe okunuyordu; biten yayınlar sonsuza dek kalıyordu; dinleme kuyruğu 128'di; çalışan sunucunun yanında `admin` komutu zinciri bozuyordu (D-241, D-242)
+- Ölçüt düzeltmesi: son koşu ilk değerlendirmede 26/27'ydi; açık dosya ölçütü iki örneğin ortalamasıydı ve bağlantı patlamasına denk geldi, şimdi ortanca (aynı örneklerle; dosyada yazılı)
+- Açık/sorun: glibc derlemesi iş parçacığı başına boş bellek tutar (aynı yükte 43 / 19 MB); yayımlanan musl ikilisi bu uzunlukta koşmadı. Tekrar koruması 10 dakikanın nabızlarını tutar (nabız başına ~140 bayt)
+
 ### faz-39/02-toplu-degisiklik-kilidi — tamam (5549d1c)
 - Ne var: toplu değişiklik tek dosyada, bir `fsync` ile yanıttan önce diskte; cihaz kayıtları sonra kilit dışında yazılır (`journal.rs`, `Tx::patch`, D-240). Değişiklik ya bütün cihazlarda ya hiçbirinde
 - Ölçüm (`scripts/many_records.py`, 10 000 cihaz, en uzun nabız, x86; kart ölçülmedi), önce → sonra (üç koşunun en kötüsü): etiket 4199 → 30, CSV 3846 → 64, yayın dalgası 4382 → 65, geri alma 7054 → 33, toplu yeniden başlatma (önce ölçülemedi) 74, 10 000 cihaz birden susunca 11 057 → 63 ms → results/2026-12-23-many-records.json

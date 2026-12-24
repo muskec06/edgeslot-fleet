@@ -55,15 +55,20 @@ def until(f, secs=20):
 
 
 class Disk:
+    opts = ()
+
     def __init__(self, w, name, mb):
         self.img, self.dir = os.path.join(w, name + ".img"), os.path.join(w, name)
         with open(self.img, "wb") as f:
             f.truncate(mb << 20)
-        run(["mke2fs", "-q", "-t", "ext4", "-m", "0", self.img])
+        run(["mke2fs", "-q", "-t", "ext4", "-m", "0", *self.opts, self.img])
         os.mkdir(self.dir)
-        run(["mount", "-o", "loop", self.img, self.dir])
+        self.mount()
         os.chmod(self.dir, 0o755)
         self.fillers = 0
+
+    def mount(self):
+        run(["mount", "-o", "loop,errors=remount-ro", self.img, self.dir])
 
     def free(self):
         s = os.statvfs(self.dir)
@@ -97,7 +102,7 @@ class Checks:
 
     def __call__(self, name, ok, note=""):
         self.rows.append({"part": self.part, "check": name, "ok": bool(ok)} | ({"note": str(note)[:300]} if note != "" else {}))
-        print(f"disk_full: {'ok  ' if ok else 'FAIL'} {self.part}: {name}{'' if ok else f' ({note})'}", file=sys.stderr, flush=True)
+        print(f"{os.path.basename(sys.argv[0])[:-3]}: {'ok  ' if ok else 'FAIL'} {self.part}: {name}{'' if ok else f' ({note})'}", file=sys.stderr, flush=True)
 
 
 class Server:

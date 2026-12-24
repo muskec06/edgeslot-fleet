@@ -5,6 +5,10 @@
 - A device whose clock is wrong is no longer refused for good: the answer
   names the server's time, signed for that request, and the agent (from
   the next release on) goes on with it. The system clock is not touched.
+- Alert rules for a device's low disk (space, inodes, read-only) and low
+  memory, with a percentage.
+- The server's own disk alert also covers inodes and a disk that went
+  read-only.
 
 ## 0.1.0 — 2026-12-23
 

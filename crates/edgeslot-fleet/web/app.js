@@ -1224,7 +1224,7 @@ function deviceView(id) {
       $("#d-tiles").innerHTML = [
         ["server", "Runtime", d.version || "—", [`agent ${d.agent || "—"}`, d.arch, `channel ${d.channel}`, ...notKept, s.trusted_keys ? `trusts key${s.trusted_keys.length === 1 ? "" : "s"} ${s.trusted_keys.join(", ")}` : "", s.key_error ? `key list not applied: ${s.key_error}` : ""].filter(Boolean).join(" · ")],
         ["clock", "Uptime", dur(s.uptime), `heartbeat every ${d.every || "—"} s${winFoot(d)}`],
-        ["memory", "Memory used", mb(s.mem_kb), [memTotal ? `of ${mb(memTotal)} (${pct(s.mem_kb, memTotal)}%)` : "", s.disk_total_kb ? `disk ${mb(s.disk_free_kb)} free of ${mb(s.disk_total_kb)}` : ""].filter(Boolean).join(" · ")],
+        ["memory", "Memory used", mb(s.mem_kb), [memTotal ? `of ${mb(memTotal)} (${pct(s.mem_kb, memTotal)}%)` : "", s.disk_total_kb ? `disk ${mb(s.disk_free_kb)} free of ${mb(s.disk_total_kb)}` : "", s.disk_read_only ? "disk read-only" : "", s.disk_files_total && s.disk_files_free * 10 < s.disk_files_total ? `${s.disk_files_free} free inodes` : ""].filter(Boolean).join(" · ")],
         ["box", "Plugins", `${(s.plugins || []).length}`, d.problems.length ? `${d.problems.length} need attention` : "all healthy"],
       ]
         .map(
@@ -3051,6 +3051,8 @@ function activityView() {
 // ---------- alerts ----------
 const ALERT_KIND = {
   "device.offline": ["Device offline", "down"],
+  "device.disk": ["Device disk low", "box"],
+  "device.memory": ["Device memory low", "chip"],
   "plugin.problem": ["Plugin not running", "alert"],
   "rollout.halted": ["Rollout halted", "back"],
   "config.failed": ["Configuration refused", "sliders"],
@@ -3068,6 +3070,8 @@ function ruleWhen(r) {
   const m = r.minutes;
   const after = m ? ` for ${m} min` : "";
   if (r.kind === "device.offline") return `no heartbeat${after || " at all"}`;
+  if (r.kind === "device.disk") return `less than ${r.percent}% of the disk or its inodes free, or read-only${after}`;
+  if (r.kind === "device.memory") return `less than ${r.percent}% of the memory free${after}`;
   if (r.kind === "plugin.problem") return `a plugin failed or restarting${after}`;
   if (r.kind === "rollout.halted") return "health checks halt a rollout";
   if (r.kind === "approval.pending") return `a proposal waits for a second admin${after}`;
@@ -3104,9 +3108,9 @@ function diskBox(info) {
   const el = $("#al-disk");
   const d = info.disk;
   if (!el || !d) return;
-  const free = `${mb(d.free / 1024)} free of ${mb(d.total / 1024)}`;
-  el.innerHTML = `<section class="card mt audit-box"><div class="card-b">${icon("box")}<div><b>Server disk</b><div class="k"><span class="pill ${["good", "warn", "bad"][d.stage]}">${["enough space", "low", "nearly full"][d.stage]}</span> ${free}</div>
-    ${d.unwritten ? `<div class="bad-ink">${d.unwritten} event${d.unwritten === 1 ? "" : "s"} or records wait in memory: the disk is full</div>` : ""}</div></div></section>`;
+  const free = `${mb(d.free / 1024)} free of ${mb(d.total / 1024)}${d.files_total ? ` · ${d.files_free.toLocaleString()} free inodes` : ""}`;
+  el.innerHTML = `<section class="card mt audit-box"><div class="card-b">${icon("box")}<div><b>Server disk</b><div class="k"><span class="pill ${["good", "warn", "bad"][d.stage]}">${d.read_only ? "read-only" : ["enough space", "low", "nearly full"][d.stage]}</span> ${free}</div>
+    ${d.unwritten ? `<div class="bad-ink">${d.unwritten} event${d.unwritten === 1 ? "" : "s"} or records wait in memory: the disk takes no writes</div>` : ""}</div></div></section>`;
 }
 
 function alertsView() {
@@ -3127,6 +3131,7 @@ function alertsView() {
             <div class="field"><label for="al-kind">When</label><select class="input" id="al-kind">${Object.entries(ALERT_KIND)
               .map(([k, [l]]) => `<option value="${k}">${l}</option>`)
               .join("")}</select></div>
+            <div class="field" id="al-pct-f" hidden><label for="al-pct">Less than, % free</label><input class="input num" id="al-pct" type="number" min="1" max="90" value="10"></div>
             <div class="field"><label for="al-min">For at least</label><select class="input" id="al-min"><option value="0">at once</option><option value="1">1 min</option><option value="5" selected>5 min</option><option value="15">15 min</option><option value="60">1 hour</option></select></div>
             <div class="field"><label for="al-sel">Devices with labels</label><input class="input mono" id="al-sel" placeholder="site=izmir (empty: all)"></div>
           </div><div class="form-row mt">
@@ -3139,6 +3144,9 @@ function alertsView() {
               : `Messages carry no link to this panel: start the server with <span class="mono">--public-url https://…</span> to add one.`
           }</p><div class="mt"><button class="btn primary" type="submit">${icon("plus")}Add rule</button></div></form></section>
         <section class="card mt"><div class="card-h"><h2>Recently resolved</h2></div><div class="card-b" id="al-closed"></div></section>`;
+      const pct = () => /^device\.(disk|memory)$/.test($("#al-kind").value);
+      const kindChanged = () => ($("#al-pct-f").hidden = !pct());
+      $("#al-kind").addEventListener("change", kindChanged);
       $("#al-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const selector = Object.fromEntries(
@@ -3150,9 +3158,10 @@ function alertsView() {
         );
         const url = $("#al-url").value.trim() && $("#al-fmt").value + $("#al-url").value.trim();
         try {
-          await api("POST", "/alert-rules", { name: $("#al-name").value.trim(), kind: $("#al-kind").value, minutes: Number($("#al-min").value), selector, targets: url ? [url] : [] });
+          await api("POST", "/alert-rules", { name: $("#al-name").value.trim(), kind: $("#al-kind").value, minutes: Number($("#al-min").value), ...(pct() ? { percent: Number($("#al-pct").value) } : {}), selector, targets: url ? [url] : [] });
           toast("Rule added");
           $("#al-form").reset();
+          kindChanged();
           this.update();
         } catch (err) {
           toast(err.message);

@@ -15,8 +15,10 @@ use crate::rollouts::State;
 use crate::store::{self, Data, Record};
 use crate::users::Role;
 
-pub const KINDS: [&str; 7] = [
+pub const KINDS: [&str; 9] = [
     "device.offline",
+    "device.disk",
+    "device.memory",
     "plugin.problem",
     "rollout.halted",
     "config.failed",
@@ -54,6 +56,9 @@ pub struct AlertRule {
     pub kind: String,
     /// How long the condition must hold before the alert opens.
     pub minutes: u64,
+    /// `device.disk`, `device.memory`: alert below this many percent free.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<u64>,
     /// Labels a device must all have (empty: every device).
     #[serde(default)]
     pub selector: BTreeMap<String, String>,
@@ -319,6 +324,11 @@ fn resolved_message(a: &Alert, now: u64) -> String {
             "{}: the staged rollout runs again or was replaced (alert open {open})",
             a.subject
         ),
+        "device.disk" => format!("{}: its disk is fine again (alert open {open})", a.subject),
+        "device.memory" => format!(
+            "{}: there is free memory again (alert open {open})",
+            a.subject
+        ),
         "disk.low" => format!("{}: there is space again (alert open {open})", a.subject),
         "tls.expiring" => format!(
             "{}: a renewed certificate is served (alert open {open})",
@@ -342,6 +352,54 @@ fn masked_url(url: &str) -> String {
         }
         None => "…".into(),
     }
+}
+
+/// Percent free a `device.disk` or `device.memory` rule alerts below.
+pub const LOW_PERCENT: u64 = 10;
+
+/// What is short on a device by its heartbeat, below `mark` percent free.
+fn low(kind: &str, status: &Value, mark: u64) -> Option<String> {
+    let n = |k: &str| status[k].as_u64();
+    // (free, total) when that is less than the mark.
+    let below = |free: Option<u64>, total: Option<u64>| {
+        let (free, total) = (free?, total.filter(|t| *t > 0)?);
+        (u128::from(free) * 100 < u128::from(mark) * u128::from(total)).then_some((free, total))
+    };
+    let kb = |kb: u64| match kb >> 10 {
+        0 => format!("{kb} KB"),
+        mb if mb >= 10 * 1024 => format!("{} GB", mb >> 10),
+        mb => format!("{mb} MB"),
+    };
+    let pct = |free: u64, total: u64| u128::from(free) * 100 / u128::from(total);
+    if kind == "device.memory" {
+        let total = n("mem_total_kb");
+        let free = total
+            .zip(n("mem_kb"))
+            .map(|(t, used)| t.saturating_sub(used));
+        let (f, t) = below(free, total)?;
+        return Some(format!(
+            "{}% of its memory is free ({} of {})",
+            pct(f, t),
+            kb(f),
+            kb(t)
+        ));
+    }
+    if status["disk_read_only"] == true {
+        return Some("its disk is read-only: no update or setting can be written".into());
+    }
+    if let Some((f, t)) = below(n("disk_free_kb"), n("disk_total_kb")) {
+        return Some(format!(
+            "{}% of its disk is free ({} of {})",
+            pct(f, t),
+            kb(f),
+            kb(t)
+        ));
+    }
+    let (f, t) = below(n("disk_files_free"), n("disk_files_total"))?;
+    Some(format!(
+        "{}% of its disk's inodes are free ({f} of {t}): no new files soon",
+        pct(f, t)
+    ))
 }
 
 impl App {
@@ -391,6 +449,32 @@ impl App {
                     })
                 })
                 .collect(),
+            // What the device said last, also when it is offline since: a
+            // disk does not get better by that.
+            "device.disk" | "device.memory" => {
+                let open: BTreeSet<&str> = d
+                    .alerts
+                    .values()
+                    .filter(|a| a.rule == rule.id && a.closed == 0)
+                    .map(|a| a.key.as_str())
+                    .collect();
+                let mark = rule.percent.unwrap_or(LOW_PERCENT);
+                devices
+                    .filter_map(|x| {
+                        // An open alert ends only a little above the mark.
+                        let held = open.contains(x.id.as_str());
+                        let mark = if held { mark + mark.div_ceil(10) } else { mark };
+                        let what = low(&rule.kind, &x.status, mark)?;
+                        Some(Hit {
+                            key: x.id.clone(),
+                            device: x.id.clone(),
+                            subject: x.name.clone(),
+                            message: format!("{}: {what}", x.name),
+                            since: None,
+                        })
+                    })
+                    .collect()
+            }
             "plugin.problem" => devices
                 .filter(|x| self.is_online(x, d.live.get(&x.id), now))
                 .filter_map(|x| {
@@ -941,6 +1025,21 @@ impl App {
                 .filter(|m| *m <= 7 * 24 * 60)
                 .ok_or_else(|| bad("bad_minutes", "minutes: 0-10080"))?,
         };
+        let percent = match (&b["percent"], kind) {
+            (Value::Null, "device.disk" | "device.memory") => Some(LOW_PERCENT),
+            (Value::Null, _) => None,
+            (v, "device.disk" | "device.memory") => Some(
+                v.as_u64()
+                    .filter(|p| (1..=90).contains(p))
+                    .ok_or_else(|| bad("bad_percent", "percent: 1-90"))?,
+            ),
+            _ => {
+                return Err(bad(
+                    "bad_percent",
+                    "percent: only for device.disk and device.memory",
+                ))
+            }
+        };
         let selector = crate::devices::labels(&b["selector"])?;
         // A monthly report (faz-33/02) goes out whole or for one value of
         // the report's label: no other selector could narrow it.
@@ -990,6 +1089,7 @@ impl App {
             name: name.to_string(),
             kind: kind.to_string(),
             minutes,
+            percent,
             selector,
             targets,
             enabled: true,
@@ -1474,6 +1574,77 @@ mod tests {
         assert_eq!(failed, 1);
         assert!(app.alerts.queue.lock().unwrap().is_empty());
         assert_eq!(app.store.read(|d| d.alerts[&a.id].acked_by.clone()), "ops");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A device's low disk and memory (faz-40/01).
+    #[test]
+    fn low_disk_and_memory_of_a_device_open_alerts_that_do_not_flap() {
+        let (app, dir) = app("low");
+        let rule = |b: Value| call(&app, "POST", "/alert-rules", b);
+        for bad in [json!(0), json!(91), json!("5")] {
+            assert_eq!(
+                rule(json!({"name": "x", "kind": "device.disk", "percent": bad})).status,
+                400
+            );
+        }
+        assert_eq!(
+            rule(json!({"name": "x", "kind": "device.offline", "percent": 5})).status,
+            400
+        );
+        assert_eq!(
+            rule(json!({"name": "d", "kind": "device.disk"})).status,
+            201
+        );
+        assert_eq!(
+            rule(json!({"name": "m", "kind": "device.memory", "percent": 5, "minutes": 1})).status,
+            201
+        );
+        let says = |t: u64, status: Value| {
+            app.store.update(|tx| {
+                let mut d = tx.data.devices["d0"].clone();
+                d.status = status;
+                tx.put(d).unwrap();
+            });
+            at(&app, t);
+            app.store.read(|d| {
+                let mut v: Vec<String> = d
+                    .alerts
+                    .values()
+                    .filter(|a| a.closed == 0 && a.clear_since == 0)
+                    .map(|a| a.message.clone())
+                    .collect();
+                v.sort();
+                v
+            })
+        };
+        let disk = |free: u64| json!({"disk_free_kb": free, "disk_total_kb": 1000, "disk_files_free": null});
+        assert!(
+            says(10_000, json!({})).is_empty(),
+            "an agent that does not say"
+        );
+        assert!(says(10_010, disk(100)).is_empty());
+        assert_eq!(
+            says(10_020, disk(99)),
+            ["gw-0: 9% of its disk is free (99 KB of 1000 KB)"]
+        );
+        assert_eq!(says(10_030, disk(105)).len(), 1, "held just above the mark");
+        assert!(says(10_040, disk(111)).is_empty());
+        assert_eq!(
+            says(
+                10_050,
+                json!({"disk_free_kb": 900, "disk_total_kb": 1000, "disk_files_free": 3, "disk_files_total": 400})
+            ),
+            ["gw-0: 0% of its disk's inodes are free (3 of 400): no new files soon"]
+        );
+        assert!(says(10_060, json!({"disk_read_only": true}))[0].contains("read-only"));
+        assert_eq!(app.store.read(|d| d.alerts.len()), 1, "one alert all along");
+        let mem = json!({"mem_kb": 960, "mem_total_kb": 1000});
+        assert!(says(10_070, mem.clone()).is_empty(), "its minute first");
+        assert_eq!(
+            says(10_130, mem),
+            ["gw-0: 4% of its memory is free (40 KB of 1000 KB)"]
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

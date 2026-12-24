@@ -1,0 +1,433 @@
+{
+ "step": "faz-40/01-cihaz-uyarilari",
+ "date": "2026-12-24",
+ "machine": "x86_64 cloud VM, kernel 6.18.44-fc-v5705, ext4 on loop devices; board: not measured",
+ "seconds": 24,
+ "passed": "70/70",
+ "checks": [
+  {
+   "part": "server-inodes",
+   "check": "the server starts",
+   "ok": true
+  },
+  {
+   "part": "server-inodes",
+   "check": "changes are confirmed",
+   "ok": true,
+   "note": "{'label 200': 1, 'token 201': 1, 'config 201': 1}"
+  },
+  {
+   "part": "server-inodes",
+   "check": "the disk takes no writes",
+   "ok": true
+  },
+  {
+   "part": "server-inodes",
+   "check": "changes that cannot be written are refused",
+   "ok": true,
+   "note": "{'label 500': 20, 'token 500': 20, 'config 500': 20}"
+  },
+  {
+   "part": "server-inodes",
+   "check": "what is confirmed holds, what is refused is not there",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server-inodes",
+   "check": "operators can sign in",
+   "ok": true,
+   "note": "{200}"
+  },
+  {
+   "part": "server-inodes",
+   "check": "an alert is open and says why",
+   "ok": true,
+   "note": "[{'acked_by': '', 'clear_since': 0, 'closed': 0, 'device': '', 'id': 'af60a07ecde', 'key': '2', 'kind': 'disk.low', 'message': 'fewer than 23 of 704 inodes are left where the data folder is: once none is left, changes are refused until there is', 'opened': 1798081861, 'rule': 'builtin-disk', 'subjec"
+  },
+  {
+   "part": "server-inodes",
+   "check": "it is a metric",
+   "ok": true,
+   "note": "0"
+  },
+  {
+   "part": "server-inodes",
+   "check": "heartbeats were answered all the time",
+   "ok": true,
+   "note": "241 {} "
+  },
+  {
+   "part": "server-inodes",
+   "check": "it starts after a SIGKILL",
+   "ok": true,
+   "note": "left on device (os error 28)\nedgeslot-fleet: history: /tmp/es-bad-7j8i3h18/disk/data/history.log: No space left on device (os error 28)\nedgeslot-fleet: history: /tmp/es-bad-7j8i3h18/disk/data/history.log: No space left on device (os error 28)\nedgeslot-fleet 0.1.0 listening on http://127.0.0.1:54695\n"
+  },
+  {
+   "part": "server-inodes",
+   "check": "what was confirmed survived",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server-inodes",
+   "check": "afterwards changes are confirmed",
+   "ok": true,
+   "note": "{'label 200': 1, 'token 201': 1, 'config 200': 1}"
+  },
+  {
+   "part": "server-inodes",
+   "check": "the alert closes",
+   "ok": true
+  },
+  {
+   "part": "server-inodes",
+   "check": "the server starts again",
+   "ok": true
+  },
+  {
+   "part": "server-inodes",
+   "check": "everything confirmed is there",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server-inodes",
+   "check": "the event log verifies",
+   "ok": true,
+   "note": "-bad-7j8i3h18/export.jsonl: 77 events, chain intact, signed at 1798081871 by server key aebf01d6236e2199da82e056e25f68ee6f1f68d327c696d2472da7591db65d58 (named by the file: compare it with server.pub)"
+  },
+  {
+   "part": "server-inodes",
+   "check": "no temporary files are left",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server-readonly",
+   "check": "the server starts",
+   "ok": true
+  },
+  {
+   "part": "server-readonly",
+   "check": "changes are confirmed",
+   "ok": true,
+   "note": "{'label 200': 1, 'token 201': 1, 'config 201': 1}"
+  },
+  {
+   "part": "server-readonly",
+   "check": "the disk takes no writes",
+   "ok": true
+  },
+  {
+   "part": "server-readonly",
+   "check": "changes that cannot be written are refused",
+   "ok": true,
+   "note": "{'label 500': 20, 'token 500': 20, 'config 500': 20}"
+  },
+  {
+   "part": "server-readonly",
+   "check": "what is confirmed holds, what is refused is not there",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server-readonly",
+   "check": "operators can sign in",
+   "ok": true,
+   "note": "{200}"
+  },
+  {
+   "part": "server-readonly",
+   "check": "an alert is open and says why",
+   "ok": true,
+   "note": "[{'acked_by': '', 'clear_since': 0, 'closed': 0, 'device': '', 'id': 'af83e18bd91', 'key': '2', 'kind': 'disk.low', 'message': 'the disk of the data folder is read-only, maybe after a disk error (see dmesg): changes are refused until it is checked (fsck) and mounted again', 'opened': 1798081861, 'ru"
+  },
+  {
+   "part": "server-readonly",
+   "check": "it is a metric",
+   "ok": true,
+   "note": "1"
+  },
+  {
+   "part": "server-readonly",
+   "check": "heartbeats were answered all the time",
+   "ok": true,
+   "note": "241 {} "
+  },
+  {
+   "part": "server-readonly",
+   "check": "on a read-only disk it says why it does not start",
+   "ok": true,
+   "note": "0)\nedgeslot-fleet: history: /tmp/es-bad-tte98sn8/disk/data/history.log: Read-only file system (os error 30)\nedgeslot-fleet: /tmp/es-bad-tte98sn8/disk/data/events.jsonl: Read-only file system (os error 30)\nedgeslot-fleet: /tmp/es-bad-tte98sn8/disk/data/serve.lock: Read-only file system (os error 30)\n"
+  },
+  {
+   "part": "server-readonly",
+   "check": "the disk is repaired",
+   "ok": true
+  },
+  {
+   "part": "server-readonly",
+   "check": "the server starts",
+   "ok": true,
+   "note": "a/history.log: Read-only file system (os error 30)\nedgeslot-fleet: /tmp/es-bad-tte98sn8/disk/data/events.jsonl: Read-only file system (os error 30)\nedgeslot-fleet: /tmp/es-bad-tte98sn8/disk/data/serve.lock: Read-only file system (os error 30)\nedgeslot-fleet 0.1.0 listening on http://127.0.0.1:60149\n"
+  },
+  {
+   "part": "server-readonly",
+   "check": "afterwards changes are confirmed",
+   "ok": true,
+   "note": "{'label 200': 1, 'token 201': 1, 'config 200': 1}"
+  },
+  {
+   "part": "server-readonly",
+   "check": "the alert closes",
+   "ok": true
+  },
+  {
+   "part": "server-readonly",
+   "check": "the server starts again",
+   "ok": true
+  },
+  {
+   "part": "server-readonly",
+   "check": "everything confirmed is there",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "server-readonly",
+   "check": "the event log verifies",
+   "ok": true,
+   "note": "-bad-tte98sn8/export.jsonl: 71 events, chain intact, signed at 1798081881 by server key 44580d80f29e76b1241a10c9c116105d7115771a9c3bb25e3528ebec724838d0 (named by the file: compare it with server.pub)"
+  },
+  {
+   "part": "server-readonly",
+   "check": "no temporary files are left",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the rules are made",
+   "ok": true
+  },
+  {
+   "part": "device-inodes",
+   "check": "the device is online",
+   "ok": true
+  },
+  {
+   "part": "device-inodes",
+   "check": "low memory: the rule's alert opens",
+   "ok": true
+  },
+  {
+   "part": "device-inodes",
+   "check": "low memory: with memory free again it is ending",
+   "ok": true
+  },
+  {
+   "part": "device-inodes",
+   "check": "no disk alert yet",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the disk takes no writes",
+   "ok": true
+  },
+  {
+   "part": "device-inodes",
+   "check": "the alert opens and says why",
+   "ok": true,
+   "note": "[{'acked_by': '', 'clear_since': 0, 'closed': 0, 'device': 'd7de0bf0da3b6', 'device_name': 'gw', 'id': 'a0df863f5e1', 'key': 'd7de0bf0da3b6', 'kind': 'device.disk', 'message': \"gw: 0% of its disk's inodes are free (0 of 400): no new files soon\", 'opened': 1798081865, 'rule': 'al01b6035863', 'subject"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the plugin was not restarted",
+   "ok": true,
+   "note": "(11749, 11749)"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the old version is active",
+   "ok": true,
+   "note": "1.0.0"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the device keeps reporting",
+   "ok": true
+  },
+  {
+   "part": "device-inodes",
+   "check": "after a SIGKILL edgeslotd starts the plugin",
+   "ok": true,
+   "note": "t: /tmp/es-bad-hjlsi4ak/gw/cache/fleet-configs.json: No space left on device (os error 28)\nagent: index: /tmp/es-bad-hjlsi4ak/gw/cache/repos/10a6c9aea6b63076/serial: No space left on device (os error 28)\nagent: /tmp/es-bad-hjlsi4ak/gw/cache/agent-report.json: No space left on device (os error 28)\nag"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the device reports again",
+   "ok": true,
+   "note": "ent: /tmp/es-bad-hjlsi4ak/gw/cache/fleet-configs.json: No space left on device (os error 28)\nagent: index: /tmp/es-bad-hjlsi4ak/gw/cache/repos/10a6c9aea6b63076/serial: No space left on device (os error 28)\nagent: /tmp/es-bad-hjlsi4ak/gw/cache/agent-report.json: No space left on device (os error 28)\n"
+  },
+  {
+   "part": "device-inodes",
+   "check": "afterwards the update is made",
+   "ok": true,
+   "note": "rror 28)\nagent: index: /tmp/es-bad-hjlsi4ak/gw/cache/repos/10a6c9aea6b63076/serial: No space left on device (os error 28)\nagent: /tmp/es-bad-hjlsi4ak/gw/cache/agent-report.json: No space left on device (os error 28)\nedgeslotd: meter Running { pid: 12179 } (restarts 0)\nagent: /tmp/es-bad-hjlsi4ak/gw/"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the new version runs",
+   "ok": true,
+   "note": "2.0.0"
+  },
+  {
+   "part": "device-inodes",
+   "check": "no version was given up",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "device-inodes",
+   "check": "the alert is ending",
+   "ok": true
+  },
+  {
+   "part": "device-inodes",
+   "check": "the log of the plugin goes on",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "the rules are made",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "the device is online",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "low memory: the rule's alert opens",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "low memory: with memory free again it is ending",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "no disk alert yet",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "device-readonly",
+   "check": "the disk takes no writes",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "the alert opens and says why",
+   "ok": true,
+   "note": "[{'acked_by': '', 'clear_since': 0, 'closed': 0, 'device': 'df1cdded417d6', 'device_name': 'gw', 'id': 'a8ed649db84', 'key': 'df1cdded417d6', 'kind': 'device.disk', 'message': 'gw: its disk is read-only: no update or setting can be written', 'opened': 1798081865, 'rule': 'al1d7b648e49', 'subject': '"
+  },
+  {
+   "part": "device-readonly",
+   "check": "the plugin was not restarted",
+   "ok": true,
+   "note": "(11787, 11787)"
+  },
+  {
+   "part": "device-readonly",
+   "check": "the old version is active",
+   "ok": true,
+   "note": "1.0.0"
+  },
+  {
+   "part": "device-readonly",
+   "check": "the device keeps reporting",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "after a SIGKILL edgeslotd starts the plugin",
+   "ok": true,
+   "note": "ror 30)\nagent: /tmp/es-bad-qqy0yzh1/gw/cache/fleet-configs.json: Read-only file system (os error 30)\nagent: index: /tmp/es-bad-qqy0yzh1/gw/cache/repos/d6201ebd64fba683/serial: Read-only file system (os error 30)\nagent: /tmp/es-bad-qqy0yzh1/gw/cache/agent-report.json: Read-only file system (os error "
+  },
+  {
+   "part": "device-readonly",
+   "check": "the device reports again",
+   "ok": true,
+   "note": " 0)\nagent: /tmp/es-bad-qqy0yzh1/gw/cache/fleet-configs.json: Read-only file system (os error 30)\nagent: index: /tmp/es-bad-qqy0yzh1/gw/cache/repos/d6201ebd64fba683/serial: Read-only file system (os error 30)\nagent: /tmp/es-bad-qqy0yzh1/gw/cache/agent-report.json: Read-only file system (os error 30)\n"
+  },
+  {
+   "part": "device-readonly",
+   "check": "the disk is repaired",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "afterwards the update is made",
+   "ok": true,
+   "note": "/gw/cache/repos/d6201ebd64fba683/serial: Read-only file system (os error 30)\nagent: /tmp/es-bad-qqy0yzh1/gw/cache/agent-report.json: Read-only file system (os error 30)\nedgeslotd: meter Running { pid: 12192 } (restarts 0)\nagent: /tmp/es-bad-qqy0yzh1/gw/cache/fleet-configs.json: Read-only file system"
+  },
+  {
+   "part": "device-readonly",
+   "check": "the new version runs",
+   "ok": true,
+   "note": "2.0.0"
+  },
+  {
+   "part": "device-readonly",
+   "check": "no version was given up",
+   "ok": true,
+   "note": "[]"
+  },
+  {
+   "part": "device-readonly",
+   "check": "the alert is ending",
+   "ok": true
+  },
+  {
+   "part": "device-readonly",
+   "check": "the log of the plugin goes on",
+   "ok": true
+  }
+ ],
+ "server-inodes": {
+  "answers": {
+   "label 500": 20,
+   "token 500": 20,
+   "config 500": 20
+  },
+  "heartbeats": 241,
+  "latency_ms": {
+   "max": 0.815,
+   "p50": 0.513,
+   "p90": 0.625,
+   "p99": 0.763
+  }
+ },
+ "server-readonly": {
+  "answers": {
+   "label 500": 20,
+   "token 500": 20,
+   "config 500": 20
+  },
+  "heartbeats": 241,
+  "latency_ms": {
+   "max": 0.995,
+   "p50": 0.574,
+   "p90": 0.678,
+   "p99": 0.788
+  }
+ },
+ "device-inodes": {},
+ "device-readonly": {}
+}

@@ -389,6 +389,7 @@ fn prepare(app: &App, n: usize, data: &Path, story: bool) -> Result<Fleet, Strin
                 name: name.into(),
                 kind: kind.into(),
                 minutes,
+                percent: None,
                 selector: Default::default(),
                 targets: vec![],
                 enabled: true,

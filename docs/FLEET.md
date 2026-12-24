@@ -472,8 +472,16 @@ confirmed. While events wait, the log is not exported or anchored.
 opens when less than a tenth of the disk (at most 1 GB) is free, is
 raised when less than a thirtieth (at most 200 MB) is, and goes where the
 certificate's does; the Alerts page, `/api/v1/info` (`disk`) and
-`/metrics` show the free space. A device sends its own free space with
-the heartbeat; its page shows it, no alert watches it.
+`/metrics` show the free space.
+
+**No inodes, or read-only** (faz-40/01). Both are treated as a full disk,
+by the server and on a device; `disk.low` counts inodes as well (a tenth,
+at most 50 000; a thirtieth, at most 5000) and opens at once when the disk
+is read-only, as the kernel makes it after an error in the file system. A
+running server goes on answering; started on such a disk it says so and
+ends: check the disk (`fsck`), mount it again, start it. On a device the
+plugin runs on and starts, without its log; the agent keeps reporting; the
+update comes once the disk is well. `scripts/bad_disk.py` tests all four.
 `scripts/disk_full.py` tests both sides on small real disks.
 
 `scripts/net_faults.py` (faz-40/00) puts a bad network and wrong clocks
@@ -991,12 +999,18 @@ opens an alert once the condition has held for `minutes`:
 | Kind | Condition |
 | --- | --- |
 | `device.offline` | no heartbeat (since the last one; default 5 min) |
+| `device.disk` | less than `percent` (1–90, default 10) of the disk the plugins are on, or of its inodes, is free, or it is read-only; by the last heartbeat, also of a device gone offline since (faz-40/01) |
+| `device.memory` | less than `percent` (default 10) of the memory is free (`MemAvailable`) |
 | `plugin.problem` | a plugin `failed` or in `backoff` on an online device |
 | `rollout.halted` | health checks halted and rolled back a rollout (24 h, or until a newer rollout of the package) |
 | `config.failed` | a device refused the current revision of a configuration |
 | `config.halted` | a configuration rolled out in waves halted (a device refused it or its plugin crashed) |
 | `approval.pending` | a proposal (rollout, configuration revision, bulk action) waits for a second admin (`serve --require-approval`; the selector must be among the proposal's own; resolves as soon as it is decided; faz-28/03) |
 | `sites.report` | not an alert: each frozen monthly site report goes to the rule's webhooks once (`{text, message, url, state: "report", report, json_sha256, csv_sha256}`); a selector of one value of the `--history-by` label sends that value's row alone, any other selector is refused (400 `bad_selector`; 400 `no_groups` without `--history-by`); faz-33/02 |
+
+A `device.disk` or `device.memory` alert ends a tenth above its mark, so
+that it does not flap. The device needs an agent newer than 0.1.0 for
+inodes and read-only; free space and memory 0.1.0 sends too.
 
 An alert resolves after its condition has been gone for 2 minutes (one
 page for a flapping device; `approval.pending` at once). Opening and resolving each POST to the

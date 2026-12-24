@@ -292,18 +292,30 @@ impl App {
             "Events and records only memory has because the disk is full.",
             self.store.unwritten(),
         );
-        if let Some((free, total)) = edgeslotd::install::disk_space(self.store.dir()) {
+        if let Some(d) = edgeslotd::install::disk_state(self.store.dir()) {
             gauge(
                 &mut o,
                 "disk_free_bytes",
                 "Free space where the data folder is.",
-                free,
+                d.free,
             );
             gauge(
                 &mut o,
                 "disk_total_bytes",
                 "Size of the disk the data folder is on.",
-                total,
+                d.total,
+            );
+            gauge(
+                &mut o,
+                "disk_files_free",
+                "Free inodes where the data folder is.",
+                d.files_free,
+            );
+            gauge(
+                &mut o,
+                "disk_read_only",
+                "1 when the data folder's disk takes no writes (after an error, say).",
+                u64::from(d.read_only),
             );
         }
         if self.tls_url().is_some() {

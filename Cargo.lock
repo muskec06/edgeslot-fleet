@@ -30,7 +30,7 @@ dependencies = [
 [[package]]
 name = "edgeslot-proto"
 version = "0.1.0"
-source = "git+https://github.com/muskec06/edgeslot?rev=d973c5e9c7cbb2171f8356e00ce80064835f18f6#d973c5e9c7cbb2171f8356e00ce80064835f18f6"
+source = "git+https://github.com/muskec06/edgeslot?rev=b39d7bcb236c4d1958bb9b29ab5a20146a49eed9#b39d7bcb236c4d1958bb9b29ab5a20146a49eed9"
 dependencies = [
  "rustix",
 ]
@@ -38,7 +38,7 @@ dependencies = [
 [[package]]
 name = "edgeslot-sdk"
 version = "0.1.0"
-source = "git+https://github.com/muskec06/edgeslot?rev=d973c5e9c7cbb2171f8356e00ce80064835f18f6#d973c5e9c7cbb2171f8356e00ce80064835f18f6"
+source = "git+https://github.com/muskec06/edgeslot?rev=b39d7bcb236c4d1958bb9b29ab5a20146a49eed9#b39d7bcb236c4d1958bb9b29ab5a20146a49eed9"
 dependencies = [
  "edgeslot-proto",
  "rustix",
@@ -47,7 +47,7 @@ dependencies = [
 [[package]]
 name = "edgeslot-tool"
 version = "0.1.0"
-source = "git+https://github.com/muskec06/edgeslot?rev=d973c5e9c7cbb2171f8356e00ce80064835f18f6#d973c5e9c7cbb2171f8356e00ce80064835f18f6"
+source = "git+https://github.com/muskec06/edgeslot?rev=b39d7bcb236c4d1958bb9b29ab5a20146a49eed9#b39d7bcb236c4d1958bb9b29ab5a20146a49eed9"
 dependencies = [
  "edgeslotd",
  "serde_json",
@@ -56,7 +56,7 @@ dependencies = [
 [[package]]
 name = "edgeslotd"
 version = "0.1.0"
-source = "git+https://github.com/muskec06/edgeslot?rev=d973c5e9c7cbb2171f8356e00ce80064835f18f6#d973c5e9c7cbb2171f8356e00ce80064835f18f6"
+source = "git+https://github.com/muskec06/edgeslot?rev=b39d7bcb236c4d1958bb9b29ab5a20146a49eed9#b39d7bcb236c4d1958bb9b29ab5a20146a49eed9"
 dependencies = [
  "ed25519-compact",
  "edgeslot-proto",

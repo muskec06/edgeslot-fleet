@@ -336,6 +336,7 @@ impl App {
             name: a.subject.clone(),
             kind: a.kind.clone(),
             minutes: 0,
+            percent: None,
             selector: Default::default(),
             targets: targets.into_iter().collect(),
             enabled: true,
