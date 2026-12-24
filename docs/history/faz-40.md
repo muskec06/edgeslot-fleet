@@ -1,5 +1,12 @@
 # faz-40
 
+### faz-40/02-tek-kayit-kilidi — tamam (edb6824)
+- Ne var: hiçbir `fsync` depo kilidi altında değil; onay yine elektrik kesintisine dayanır. Günlük (`journal.rs`) her kayıt türünü, silmeyi ve yayın farkını taşır; açılışta sırayla yeniden yapılır
+- `scripts/slow_fsync.py` (her `fsync` 200 ms, 10 000 cihaz, x86): en uzun nabız 604/419/26 941/3 659 ms → 20/17/21/39 ms (tekil/kayıt/çevrimdışı/yayın), SIGKILL sonrası 0 kayıp; `results/2026-12-24-slow-fsync.json`. `check.sh`'te küçük hâli `slow-fsync`
+- Elektrik kesintisi yeniden: 24 kesinti, 719 değişiklik, 0 kayıp (`results/2026-12-24-power-cut.json`, öykünülmüş). Dolu disk 21/21, bozuk disk 70/70; 10 000 cihazda en uzun nabız 64 ms (sınır 100)
+- Yan bulgular: olay günlüğü dönerken eski parçanın `fsync`'i kaçabilirdi; kesintide toplu değişiklik birkaç cihazda kalabilirdi (nabız kuyruğundaki kayıt günlükten önce yazılabiliyordu); ikisi de kapatıldı
+- Açık/sorun: çok yavaş diskte 30 s'de yazılamayan kayıtlar kapanışta `batches/`'te kalır, sunucu bunu yazar; o hâlde eski sürüme dönülmemeli (docs/FLEET.md). Tek cihaz bir değişikliği yine ~0,6 s bekler (üç `fsync`)
+
 ### faz-40/01-cihaz-uyarilari — tamam (1bfa73f)
 - Ne var: panelde ve API'de iki yeni uyarı kuralı (cihaz diski, cihaz belleği), yüzde eşikli; sunucunun kendi disk uyarısı inode'u ve salt okunur diski de görür; metrikler `disk_files_free`, `disk_read_only`
 - `scripts/bad_disk.py` (24 sn, dört parça yan yana): inode'u biten ve ext4 hatasıyla salt okunura dönen disk, sunucuda ve cihazda; `results/2026-12-24-bad-disk.json` 70/70. `check.sh`'te `bad-disk` aşaması

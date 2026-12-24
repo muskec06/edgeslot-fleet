@@ -1,0 +1,175 @@
+{
+ "step": "faz-41/01-uzun-kopukluk",
+ "date": "2026-12-24",
+ "machine": "x86_64, 4 CPUs; loss without delay; board: not measured",
+ "seconds": 151,
+ "passed": true,
+ "count": "20/20",
+ "checks": [
+  {
+   "check": "days: configuration, restart and rollout left for it",
+   "ok": true,
+   "note": "{'action': 'restart-plugin', 'counts': {'queued': 1}, 'created': 1798095608, 'created_by': 'ops', 'decided': 0, 'id': 'b5b456ec7c8', 'plugin': 'meter', 'selector': {}, 'skipped': 0, 'state': 'sent', 'targets': 1}"
+  },
+  {
+   "check": "days: one alert, not one an hour",
+   "ok": true,
+   "note": "{'rollout.create': 1, 'device.offline': 1, 'rollout.done': 1, 'alert.open': 1, 'alert.rule': 1, 'enroll.create': 1, 'token.create': 1, 'device.online': 1, 'rollout.wave': 1, 'server.start': 1, 'config.create': 1, 'bulk.request': 1, 'device.enroll': 1}"
+  },
+  {
+   "check": "days: the plugin ran on",
+   "ok": true,
+   "note": "21737"
+  },
+  {
+   "check": "days: back by itself",
+   "ok": true,
+   "note": "1.6 s"
+  },
+  {
+   "check": "days: the update left for it arrives",
+   "ok": true,
+   "note": "0.2 s, 2.0.0"
+  },
+  {
+   "check": "days: the configuration is applied",
+   "ok": true,
+   "note": "1.8 s"
+  },
+  {
+   "check": "days: the restart has expired, the device did not make it",
+   "ok": true,
+   "note": "{'expired': 1}"
+  },
+  {
+   "check": "days: the alert is closed",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "days: field data goes on at the right time",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "agent: alive after three days without its server",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "check": "agent: memory, files and threads stay",
+   "ok": true,
+   "note": "{'first': {'rss_kb': 4268, 'threads': 1, 'files': 6}, 'last': {'rss_kb': 4268, 'threads': 1, 'files': 6}}"
+  },
+  {
+   "check": "agent: it does not fill the journal",
+   "ok": true,
+   "note": "97 lines a day"
+  },
+  {
+   "check": "loss 5 %: an update of 6 MB arrives",
+   "ok": true,
+   "note": "3.4 s"
+  },
+  {
+   "check": "loss 5 %: a rollout is done",
+   "ok": true,
+   "note": "4.0 s"
+  },
+  {
+   "check": "loss 5 %: heartbeats go on",
+   "ok": true,
+   "note": "longest gap 4 s (one every 2 s)"
+  },
+  {
+   "check": "loss 5 %: packets were dropped",
+   "ok": true,
+   "note": "33"
+  },
+  {
+   "check": "loss 20 %: an update of 6 MB arrives",
+   "ok": true,
+   "note": "17.2 s"
+  },
+  {
+   "check": "loss 20 %: a rollout is done",
+   "ok": true,
+   "note": "63.7 s"
+  },
+  {
+   "check": "loss 20 %: heartbeats go on",
+   "ok": true,
+   "note": "longest gap 5 s (one every 2 s)"
+  },
+  {
+   "check": "loss 20 %: packets were dropped",
+   "ok": true,
+   "note": "261"
+  }
+ ],
+ "rollout_while_away": {
+  "state": "done",
+  "targets": {
+   "d4cd1d9182129": {
+    "detail": "offline",
+    "name": "gw",
+    "previous": "1.0.0",
+    "previous_pin": null,
+    "seen": 0,
+    "since": 1798095608,
+    "state": "skipped",
+    "wave": 0
+   }
+  },
+  "reason": ""
+ },
+ "rollout_after": {
+  "state": "done",
+  "targets": {
+   "d4cd1d9182129": {
+    "detail": "offline",
+    "name": "gw",
+    "previous": "1.0.0",
+    "previous_pin": null,
+    "seen": 0,
+    "since": 1798095608,
+    "state": "skipped",
+    "wave": 0
+   }
+  },
+  "reason": ""
+ },
+ "agent_log_lines": 13,
+ "agent": {
+  "after_14_hours": {
+   "rss_kb": 4268,
+   "threads": 1,
+   "files": 6
+  },
+  "after_3_days": {
+   "rss_kb": 4268,
+   "threads": 1,
+   "files": 6
+  },
+  "log_lines": 292,
+  "log_lines_first_fifth": 60,
+  "log_bytes": 34507,
+  "last_lines": [
+   "agent: keys: 127.0.0.1/keys: Connection refused (os error 111) (100 times since the last line)",
+   "agent: index: 127.0.0.1/index: Connection refused (os error 111) (100 times since the last line)",
+   "agent: fleet wait: http://127.0.0.1:47479/api/v1/devices/d2ecdfe483822/wait: Connection refused (os error 111) (100 times since the last line)"
+  ]
+ },
+ "loss_5": {
+  "update_s": 3.4,
+  "rollout_s": 4.0,
+  "longest_gap_s": 3.6,
+  "dropped": 33
+ },
+ "loss_20": {
+  "update_s": 17.2,
+  "rollout_s": 63.7,
+  "longest_gap_s": 5.3,
+  "dropped": 261
+ }
+}
