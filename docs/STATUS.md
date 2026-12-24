@@ -62,7 +62,7 @@ docs/steps/<faz>/ dosya adlarından kurulur.
 
 | Adım | Durum | Commit |
 | --- | --- | --- |
-| [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | tamam | (bu commit) |
+| [00-surum-gecisi](steps/faz-41/00-surum-gecisi.md) | tamam | (0089d5f) |
 | [01-uzun-kopukluk](steps/faz-41/01-uzun-kopukluk.md) | bekliyor |  |
 | [02-surum-hazirligi](steps/faz-41/02-surum-hazirligi.md) | bekliyor |  |
 | [03-faz41-kapisi](steps/faz-41/03-faz41-kapisi.md) | bekliyor |  |
@@ -82,7 +82,7 @@ Durum değerleri: bekliyor · yarım · tamam · atlandı · ertelendi
 
 ## Devir notları (son 3)
 
-### faz-41/00-surum-gecisi — tamam (bu commit)
+### faz-41/00-surum-gecisi — tamam (0089d5f)
 - Ne var: `scripts/version_change.py` (~1,5 dk), imzalı 0.1.0 dosyalarıyla (`--old`; yoksa 0.1.0 commit'inden derler): karışık sürümler, yayın sürerken öldürülen sunucudan geçiş, geri dönüş, cihazın ileri-geri gidişi. `results/2026-12-24-version-change.json` 44/44
 - Bulunan (düzeltildi): 40/02 günlük biçimini değiştirmiş, veri biçimi numarasını artırmamıştı; artık 3
 - docs/FLEET.md "Upgrading": karışık sürümler ve dönüş yolu
